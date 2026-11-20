@@ -47,7 +47,7 @@ fjall = "3.1.12"
 flatbuffers = { version = "25.12.19", optional = true }
 postcard = { version = "1", features = ["alloc", "use-std"], optional = true }
 rmp-serde = { version = "1", optional = true }
-roaring = { version = "0.11", optional = true }
+roaring = { version = "0.12", optional = true }
 serde = { version = "1", optional = true }
 serde_json = { version = "1", optional = true }
 seq-macro = "0.3.6"

@@ -18,6 +18,8 @@ impl Encode for RoaringBitmapCodec {
         item: &Self::Item,
     ) -> Result<EncodingVec<Fresh>, Self::Error> {
         let mut ret = into.edit();
+        // Computing the size is cheap, and avoids growing the buffer several times
+        ret.reserve(item.serialized_size());
         item.serialize_into(&mut ret)?;
         Ok(ret.make_fresh())
     }
@@ -48,6 +50,8 @@ impl Encode for RoaringTreemapCodec {
         item: &Self::Item,
     ) -> Result<EncodingVec<Fresh>, Self::Error> {
         let mut ret = into.edit();
+        // Computing the size is cheap, and avoids growing the buffer several times
+        ret.reserve(item.serialized_size());
         item.serialize_into(&mut ret)?;
         Ok(ret.make_fresh())
     }
