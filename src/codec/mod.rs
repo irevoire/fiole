@@ -189,6 +189,10 @@ pub use serde_postcard::*;
 mod serde_msgpack;
 #[cfg(feature = "serde_msgpack")]
 pub use serde_msgpack::*;
+#[cfg(feature = "jiff")]
+mod jiff;
+#[cfg(feature = "jiff")]
+pub use jiff::*;
 #[cfg(feature = "roaring")]
 mod roaring;
 #[cfg(feature = "roaring")]

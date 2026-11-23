@@ -45,6 +45,7 @@ facet-postcard = { version = "0.46", optional = true }
 facet-msgpack = { version = "0.46", optional = true }
 fjall = "3.1.12"
 flatbuffers = { version = "25.12.19", optional = true }
+jiff = { version = "1", default-features = false, features = ["std"], optional = true }
 postcard = { version = "1", features = ["alloc", "use-std"], optional = true }
 rmp-serde = { version = "1", optional = true }
 roaring = { version = "0.12", optional = true }
@@ -59,6 +60,8 @@ arbitrary = ["dep:arbitrary"]
 facet_json = ["facet-json", "facet"]
 facet_postcard = ["facet-postcard", "facet"]
 facet_msgpack = ["facet-msgpack", "facet"]
+# The codecs of `jiff` types
+jiff = ["dep:jiff"]
 # Support for `jiff` 0.2 and `uuid` types in the facet codecs
 jiff02 = ["facet?/jiff02"]
 uuid = ["facet?/uuid"]
@@ -73,5 +76,6 @@ derive = ["dep:fiole-derive"]
 [dev-dependencies]
 arbitrary = { version = "1.5.0", features = ["derive"] }
 arbtest = "0.3.2"
+jiff = { version = "1", default-features = false, features = ["std", "arbitrary"] }
 serde = { version = "1", features = ["derive"] }
 tempfile = "3.27.0"
