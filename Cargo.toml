@@ -51,20 +51,22 @@ rmp-serde = { version = "1", optional = true }
 roaring = { version = "0.12", optional = true }
 serde = { version = "1", optional = true }
 serde_json = { version = "1", optional = true }
+uuid = { version = "1", default-features = false, features = ["std"], optional = true }
 seq-macro = "0.3.6"
 paste = "1.0.15"
 
 [features]
 default = []
-arbitrary = ["dep:arbitrary", "jiff?/arbitrary"]
+arbitrary = ["dep:arbitrary", "jiff?/arbitrary", "uuid?/arbitrary"]
 facet_json = ["facet-json", "facet"]
 facet_postcard = ["facet-postcard", "facet"]
 facet_msgpack = ["facet-msgpack", "facet"]
 # The codecs of `jiff` types
 jiff = ["dep:jiff"]
-# Support for `jiff` 0.2 and `uuid` types in the facet codecs
+# Support for `jiff` 0.2 types in the facet codecs
 jiff02 = ["facet?/jiff02"]
-uuid = ["facet?/uuid"]
+# The codecs of `uuid` types, and their support in the facet codecs
+uuid = ["dep:uuid", "facet?/uuid"]
 serde_json = ["dep:serde_json", "serde"]
 serde_postcard = ["postcard", "serde"]
 serde_msgpack = ["rmp-serde", "serde"]
@@ -79,3 +81,4 @@ arbtest = "0.3.2"
 jiff = { version = "1", default-features = false, features = ["std", "arbitrary"] }
 serde = { version = "1", features = ["derive"] }
 tempfile = "3.27.0"
+uuid = { version = "1", default-features = false, features = ["std", "arbitrary"] }

@@ -201,6 +201,10 @@ pub use roaring::*;
 mod flatbuffers;
 #[cfg(feature = "flatbuffers")]
 pub use self::flatbuffers::*;
+#[cfg(feature = "uuid")]
+mod uuid;
+#[cfg(feature = "uuid")]
+pub use self::uuid::*;
 
 /// Marker trait for the codecs that know where their own bytes end.
 ///
