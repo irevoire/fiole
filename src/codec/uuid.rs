@@ -79,7 +79,7 @@ mod test {
 
     use super::{UuidCodec, UuidText};
     use crate::codec::{
-        check_order_preserving, check_round_trip, check_self_delimiting, Decode, DecodingVec,
+        Decode, DecodingVec, check_order_preserving, check_round_trip, check_self_delimiting,
     };
 
     #[test]

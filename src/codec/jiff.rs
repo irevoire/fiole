@@ -3,14 +3,14 @@
 use std::{convert::Infallible, fmt, io::Read};
 
 use jiff::{
+    SignedDuration, Span, Timestamp, ZonedDateTime,
     civil::{Date, DateTime, ISOWeekDate, Time, Weekday},
     tz::Offset,
-    SignedDuration, Span, Timestamp, ZonedDateTime,
 };
 
 use crate::codec::{
-    Decode, DecodingVec, Encode, EncodingVec, Fresh, OrderedI128, OrderedI16, OrderedI32,
-    OrderedI64, SelfDelimiting, Text,
+    Decode, DecodingVec, Encode, EncodingVec, Fresh, OrderedI16, OrderedI32, OrderedI64,
+    OrderedI128, SelfDelimiting, Text,
 };
 
 macro_rules! define_timestamp {
@@ -501,9 +501,9 @@ impl std::error::Error for JiffDecodeError {
 mod test {
     use arbitrary::{Arbitrary, Unstructured};
     use jiff::{
-        civil::{date, time, Date, DateTime, ISOWeekDate, Time, Weekday},
-        tz::{offset, Offset},
         SignedDuration, Timestamp,
+        civil::{Date, DateTime, ISOWeekDate, Time, Weekday, date, time},
+        tz::{Offset, offset},
     };
 
     use super::{
@@ -512,9 +512,9 @@ mod test {
         TimestampNanos, TimestampSeconds,
     };
     use crate::codec::{
-        check_order_preserving, check_order_preserving_with, check_round_trip,
-        check_round_trip_with, check_self_delimiting, check_self_delimiting_with, Decode,
-        DecodingVec, Encode, OrderedI128, OrderedI32, OrderedI64,
+        Decode, DecodingVec, Encode, OrderedI32, OrderedI64, OrderedI128, check_order_preserving,
+        check_order_preserving_with, check_round_trip, check_round_trip_with,
+        check_self_delimiting, check_self_delimiting_with,
     };
 
     /// Any time jiff represents, in whole microseconds.
