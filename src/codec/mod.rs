@@ -136,6 +136,8 @@ mod tuple;
 pub use tuple::*;
 mod constant;
 pub use constant::*;
+mod enumeration;
+pub use enumeration::*;
 mod fixed;
 pub use fixed::*;
 mod lazy;
