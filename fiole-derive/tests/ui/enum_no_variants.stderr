@@ -1,0 +1,5 @@
+error: empty enums are not allowed
+ --> tests/ui/enum_no_variants.rs:4:6
+  |
+4 | enum Event {}
+  |      ^^^^^

@@ -1,0 +1,5 @@
+error: `tag` can't be used twice
+ --> tests/ui/enum_tag_twice.rs:5:9
+  |
+5 | #[fiole(tag = fiole::codec::U8)]
+  |         ^^^

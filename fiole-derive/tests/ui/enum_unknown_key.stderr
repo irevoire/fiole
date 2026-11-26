@@ -1,0 +1,5 @@
+error: TODO(commit 12, `rename_all`): unknown key: only `tag` and `error` are allowed
+ --> tests/ui/enum_unknown_key.rs:5:9
+  |
+5 | #[fiole(repr = u8)]
+  |         ^^^^

@@ -1,0 +1,5 @@
+error: `name` can only be given on a struct. An enum is always its own codec
+ --> tests/ui/enum_name.rs:4:9
+  |
+4 | #[fiole(name = EventCodec)]
+  |         ^^^^

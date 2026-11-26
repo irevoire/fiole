@@ -1,9 +1,9 @@
 use fiole::Fiole;
 
 #[derive(Fiole)]
-enum Key {
-    A,
-    B,
+#[fiole(tag = 8)]
+enum Event {
+    Drooled = 0,
 }
 
 fn main() {}

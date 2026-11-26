@@ -1,4 +1,4 @@
-error: `Fiole` can only be derived for a struct, whose fields are written one after the other
+error: `Fiole` can't be derived for a union: only for a struct or an enum
  --> tests/ui/union.rs:4:1
   |
 4 | union Key {

@@ -3,12 +3,10 @@
 use proc_macro2::{Span, TokenStream};
 use quote::{format_ident, quote, quote_spanned};
 use syn::spanned::Spanned;
-use syn::{Data, DeriveInput, GenericParam, Ident, Member, Type};
+use syn::{DataStruct, DeriveInput, GenericParam, Ident, Member, Type};
 
+use super::MAX_FIELDS;
 use crate::attrs::{self, Container};
-
-/// The most fields a struct can have: the arity of the largest `TupleErrorN`.
-const MAX_FIELDS: usize = 19;
 
 /// A field of the struct, and the codec it's written with.
 struct Field {
@@ -19,9 +17,9 @@ struct Field {
     span: Span,
 }
 
-pub fn codec(input: &DeriveInput) -> syn::Result<TokenStream> {
+pub fn codec(input: &DeriveInput, data: &DataStruct) -> syn::Result<TokenStream> {
     let container = attrs::container(&input.attrs)?;
-    let fields = fields(input)?;
+    let fields = fields(input, data)?;
 
     let struct_ident = &input.ident;
     let (impl_generics, ty_generics, where_clause) = input.generics.split_for_impl();
@@ -83,14 +81,7 @@ pub fn codec(input: &DeriveInput) -> syn::Result<TokenStream> {
     })
 }
 
-fn fields(input: &DeriveInput) -> syn::Result<Vec<Field>> {
-    const ONLY_STRUCTS: &str =
-        "`Fiole` can only be derived for a struct, whose fields are written one after the other";
-    let data = match &input.data {
-        Data::Struct(data) => data,
-        Data::Enum(data) => return Err(syn::Error::new(data.enum_token.span, ONLY_STRUCTS)),
-        Data::Union(data) => return Err(syn::Error::new(data.union_token.span, ONLY_STRUCTS)),
-    };
+fn fields(input: &DeriveInput, data: &DataStruct) -> syn::Result<Vec<Field>> {
     if data.fields.is_empty() {
         return Err(syn::Error::new_spanned(
             &input.ident,

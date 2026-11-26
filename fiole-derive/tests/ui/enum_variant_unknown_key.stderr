@@ -1,0 +1,5 @@
+error: TODO(commit 9, `value` and `parts`; commit 12, `rename`): That's not allowed for now
+ --> tests/ui/enum_variant_unknown_key.rs:5:13
+  |
+5 |     #[fiole(default)]
+  |             ^^^^^^^

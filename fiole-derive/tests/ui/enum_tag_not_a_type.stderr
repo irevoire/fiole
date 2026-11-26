@@ -1,0 +1,5 @@
+error: `tag` defines the codec the tags of the variants are written with, for example: `tag = VarU64`
+ --> tests/ui/enum_tag_not_a_type.rs:4:15
+  |
+4 | #[fiole(tag = 8)]
+  |               ^

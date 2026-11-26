@@ -1,0 +1,5 @@
+error: `codec` can only be given on the fields of the variant, not the variant itself: `Users(#[fiole(codec = OrderedU32)] u32)`
+ --> tests/ui/enum_codec_on_variant.rs:7:13
+  |
+7 |     #[fiole(codec = fiole::codec::OrderedU32)]
+  |             ^^^^^

@@ -1,0 +1,5 @@
+error: TODO(commit 12, suggest `rename_all`): this variant has no discriminant, give it one like so: `Pooped = 1`
+ --> tests/ui/enum_without_discriminant.rs:7:5
+  |
+7 |     Pooped,
+  |     ^^^^^^

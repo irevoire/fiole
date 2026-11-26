@@ -1,10 +1,12 @@
-//! What the `#[fiole(...)]` attributes say: `name` and `error` on the struct,
-//! `codec` on its fields.
+//! What the `#[fiole(...)]` attributes say:
+//! - On a stuct: `name` and `error`.
+//! - On an enum: `tag` and `error`.
+//! - On the fields of both: `codec`.
 
 use syn::meta::ParseNestedMeta;
 use syn::parse::ParseStream;
 use syn::spanned::Spanned;
-use syn::{Attribute, Ident, Meta, Token, Type};
+use syn::{Attribute, Ident, Meta, Token, Type, Variant};
 
 /// What `#[fiole(...)]` on the struct says.
 #[derive(Default)]
@@ -54,6 +56,90 @@ pub fn container(attrs: &[Attribute]) -> syn::Result<Container> {
         })?;
     }
     Ok(container)
+}
+
+/// What `#[fiole(...)]` on an enum says.
+#[derive(Default)]
+pub struct EnumContainer {
+    /// The codec of the tags of the variants. Without it, by default,
+    /// the discriminants are written with `VarU64`.
+    pub tag: Option<Type>,
+    /// The error of both `Encode` and `Decode`. Without it, the errors are
+    /// the `EnumErrorN`. The specified type must implement `From` of all the
+    /// generated error types.
+    pub error: Option<Type>,
+}
+
+pub fn enum_container(attrs: &[Attribute]) -> syn::Result<EnumContainer> {
+    let mut container = EnumContainer::default();
+    for attr in fiole(attrs) {
+        if !matches!(attr.meta, Meta::List(_)) {
+            return Err(syn::Error::new_spanned(
+                attr,
+                "expected the keys of the enum, like `#[fiole(tag = VarU64)]`",
+            ));
+        }
+        attr.parse_nested_meta(|meta| {
+            if meta.path.is_ident("tag") {
+                if container.tag.is_some() {
+                    return Err(meta.error("`tag` can't be used twice"));
+                }
+                container.tag = Some(parse(
+                    value(&meta, "tag", "tag = VarU64")?,
+                    "`tag` defines the codec the tags of the variants are written with, for example: `tag = VarU64`",
+                )?);
+            } else if meta.path.is_ident("error") {
+                if container.error.is_some() {
+                    return Err(meta.error("`error` can't be used twice"));
+                }
+                container.error = Some(parse(
+                    value(&meta, "error", "error = MyError")?,
+                    "`error` defines the error type of the codec, for example: `error = MyError`",
+                )?);
+            } else if meta.path.is_ident("name") {
+                return Err(meta.error(
+                    "`name` can only be given on a struct. An enum is always its own codec",
+                ));
+            } else if meta.path.is_ident("codec") {
+                return Err(meta.error(
+                    "`codec` can only be given on a field, not on the enum itself. \
+                     Only `tag` and `error` are allowed",
+                ));
+            } else {
+                return Err(meta.error(
+                    "TODO(commit 12, `rename_all`): unknown key: only `tag` and `error` are allowed",
+                ));
+            }
+            Ok(())
+        })?;
+    }
+    Ok(container)
+}
+
+/// Checks that `#[fiole(...)]` on a variant says nothing yet: everything it
+/// writes is given by the enum and the fields.
+pub fn variant(variant: &Variant) -> syn::Result<()> {
+    for attr in fiole(&variant.attrs) {
+        if !matches!(attr.meta, Meta::List(_)) {
+            return Err(syn::Error::new_spanned(
+                attr,
+                "TODO(commit 9, `value` and `parts`). That's not allowed for now",
+            ));
+        }
+        attr.parse_nested_meta(|meta| {
+            if meta.path.is_ident("codec") {
+                Err(meta.error(
+                    "`codec` can only be given on the fields of the variant, \
+                     not the variant itself: `Users(#[fiole(codec = OrderedU32)] u32)`",
+                ))
+            } else {
+                Err(meta.error(
+                    "TODO(commit 9, `value` and `parts`; commit 12, `rename`): That's not allowed for now",
+                ))
+            }
+        })?;
+    }
+    Ok(())
 }
 
 /// The codec of `field`, which its `#[fiole(codec = ...)]` must give: what a
