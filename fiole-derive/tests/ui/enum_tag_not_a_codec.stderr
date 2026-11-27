@@ -1,0 +1,75 @@
+error[E0277]: `u32` decodes everything till the end, so it can't be followed by anything
+ --> tests/ui/enum_tag_not_a_codec.rs:4:15
+  |
+4 | #[fiole(tag = u32)]
+  |               ^^^ it can only be the last element of a tuple of codecs, or the last field of a struct deriving `Fiole`
+  |
+  = help: the trait `SelfDelimiting` is not implemented for `u32`
+  = note: wrap it in `Fixed`, `Terminated` or `SizedCodec` for it to know where it ends
+  = help: the following other types implement trait `SelfDelimiting`:
+            &T
+            (C1, C2)
+            (C1, C2, C3)
+            (C1, C2, C3, C4)
+            (C1, C2, C3, C4, C5)
+            (C1, C2, C3, C4, C5, C6)
+            (C1, C2, C3, C4, C5, C6, C7)
+            (C1, C2, C3, C4, C5, C6, C7, C8)
+          and $N others
+
+error[E0277]: `u32` isn't a codec: it can't encode anything
+ --> tests/ui/enum_tag_not_a_codec.rs:4:15
+  |
+4 | #[fiole(tag = u32)]
+  |               ^^^ not a codec
+  |
+  = help: the trait `Encode` is not implemented for `u32`
+  = note: the codecs are types like `Str`, `OrderedU32` or `SerdeJson<T>` in `fiole::codec`, which say how an item is written
+  = note: the `codec` of a field and the `tag` of an enum deriving `Fiole` must be one of them
+  = help: the following other types implement trait `Encode`:
+            &'a T
+            (C1, C2)
+            (C1, C2, C3)
+            (C1, C2, C3, C4)
+            (C1, C2, C3, C4, C5)
+            (C1, C2, C3, C4, C5, C6)
+            (C1, C2, C3, C4, C5, C6, C7)
+            (C1, C2, C3, C4, C5, C6, C7, C8)
+          and $N others
+
+error[E0277]: `u32` isn't a codec: it can't decode anything
+ --> tests/ui/enum_tag_not_a_codec.rs:4:15
+  |
+4 | #[fiole(tag = u32)]
+  |               ^^^ not a codec
+  |
+  = help: the trait `Decode` is not implemented for `u32`
+  = note: the codecs are types like `Str`, `OrderedU32` or `SerdeJson<T>` in `fiole::codec`, which say how an item is written
+  = note: the `codec` of a field and the `tag` of an enum deriving `Fiole` must be one of them
+  = help: the following other types implement trait `Decode`:
+            &T
+            (C1, C2)
+            (C1, C2, C3)
+            (C1, C2, C3, C4)
+            (C1, C2, C3, C4, C5)
+            (C1, C2, C3, C4, C5, C6)
+            (C1, C2, C3, C4, C5, C6, C7)
+            (C1, C2, C3, C4, C5, C6, C7, C8)
+          and $N others
+
+error[E0308]: mismatched types
+ --> tests/ui/enum_tag_not_a_codec.rs:6:14
+  |
+6 |     Pooped = 0,
+  |              ^ expected `&<u32 as Encode>::Item`, found `&{integer}`
+  |
+  = note: expected reference `&<u32 as Encode>::Item`
+             found reference `&{integer}`
+  = help: consider constraining the associated type `<u32 as Encode>::Item` to `{integer}` or calling a method that returns `<u32 as Encode>::Item`
+  = note: for more information, visit https://doc.rust-lang.org/book/ch19-03-advanced-traits.html
+
+error[E0369]: binary operation `==` cannot be applied to type `<u32 as Decode>::Item`
+ --> tests/ui/enum_tag_not_a_codec.rs:6:14
+  |
+6 |     Pooped = 0,
+  |              ^

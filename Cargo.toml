@@ -78,6 +78,7 @@ derive = ["dep:fiole-derive"]
 [dev-dependencies]
 arbitrary = { version = "1.5.0", features = ["derive"] }
 arbtest = "0.3.2"
+insta = "1.49.0"
 jiff = { version = "1", default-features = false, features = ["std", "arbitrary"] }
 serde = { version = "1", features = ["derive"] }
 tempfile = "3.27.0"

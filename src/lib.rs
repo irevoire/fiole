@@ -13,6 +13,8 @@ use std::{convert::Infallible, marker::PhantomData};
 pub mod codec;
 mod database;
 #[cfg(all(test, feature = "derive"))]
+mod derive_enum_tests;
+#[cfg(all(test, feature = "derive"))]
 mod derive_tests;
 mod error;
 mod key_range;

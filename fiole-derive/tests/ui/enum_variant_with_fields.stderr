@@ -1,0 +1,5 @@
+error: TODO(commit 5): only the variants without fields are supported for now
+ --> tests/ui/enum_variant_with_fields.rs:7:10
+  |
+7 |     Users(#[fiole(codec = fiole::codec::OrderedU32)] u32) = 1,
+  |          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

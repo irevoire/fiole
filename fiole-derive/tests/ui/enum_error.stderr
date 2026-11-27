@@ -1,0 +1,5 @@
+error: TODO(commit 6): `error` is not supported on an enum for now
+ --> tests/ui/enum_error.rs:4:17
+  |
+4 | #[fiole(error = std::io::Error)]
+  |                 ^^^^^^^^^^^^^^

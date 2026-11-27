@@ -8,7 +8,7 @@ use fjall::Slice;
     message = "`{Self}` isn't a codec: it can't decode anything",
     label = "not a codec",
     note = "the codecs are types like `Str`, `OrderedU32` or `SerdeJson<T>` in `fiole::codec`, which say how an item is written",
-    note = "the `codec` of a field of a struct deriving `Fiole` must be one of them"
+    note = "the `codec` of a field and the `tag` of an enum deriving `Fiole` must be one of them"
 )]
 pub trait Decode {
     /// The type to decode.
@@ -130,6 +130,17 @@ impl DecodingVec {
     /// Number of bytes left to read.
     pub fn remaining(&self) -> usize {
         self.bytes.len().saturating_sub(self.position)
+    }
+
+    /// Returns the bytes we've read since `remaining`.
+    /// I don't think it's a good thing to use, hence it's hidden from the end user.
+    /// But alas that's the only way for the enum parsing to extract the original
+    /// bytes after failing to parse a tag with a user specified codec.
+    #[cfg(feature = "derive")]
+    pub(crate) fn read_since(&self, remaining: usize) -> &[u8] {
+        let end = self.position.min(self.bytes.len());
+        let start = self.bytes.len().saturating_sub(remaining).min(end);
+        &self.bytes[start..end]
     }
 }
 

@@ -9,7 +9,7 @@ use crate::codec::DecodingVec;
     message = "`{Self}` isn't a codec: it can't encode anything",
     label = "not a codec",
     note = "the codecs are types like `Str`, `OrderedU32` or `SerdeJson<T>` in `fiole::codec`, which say how an item is written",
-    note = "the `codec` of a field of a struct deriving `Fiole` must be one of them"
+    note = "the `codec` of a field and the `tag` of an enum deriving `Fiole` must be one of them"
 )]
 pub trait Encode {
     /// The type to encode.

@@ -1,5 +1,0 @@
-error: TODO(commit 4): `Fiole` can't be derived for an enum yet
- --> tests/ui/enum_not_supported_yet.rs:6:1
-  |
-6 | enum Key {
-  | ^^^^
