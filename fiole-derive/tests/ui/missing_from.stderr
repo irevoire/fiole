@@ -2,7 +2,7 @@ error[E0277]: the trait bound `KeyError: From<TextDecodeError<ParseIntError>>` i
   --> tests/ui/missing_from.rs:21:21
    |
 21 |     #[fiole(codec = Text<u32>)]
-   |                     ^^^^ unsatisfied trait bound
+   |                     ^^^^^^^^^ unsatisfied trait bound
    |
 help: the trait `From<TextDecodeError<ParseIntError>>` is not implemented for `KeyError`
       but trait `From<Infallible>` is implemented for it

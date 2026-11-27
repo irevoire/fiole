@@ -1,21 +1,11 @@
 //! The impls of `#[derive(Fiole)]` on a struct.
 
-use proc_macro2::{Span, TokenStream};
-use quote::{format_ident, quote, quote_spanned};
-use syn::spanned::Spanned;
-use syn::{DataStruct, DeriveInput, GenericParam, Ident, Member, Type};
+use proc_macro2::TokenStream;
+use quote::{format_ident, quote};
+use syn::{DataStruct, DeriveInput, GenericParam, Ident};
 
-use super::MAX_FIELDS;
+use super::{Field, MAX_FIELDS};
 use crate::attrs::{self, Container};
-
-/// A field of the struct, and the codec it's written with.
-struct Field {
-    member: Member,
-    ty: Type,
-    codec: Type,
-    /// Where the errors about its codec point: the codec in its `#[fiole(codec = ...)]`.
-    span: Span,
-}
 
 pub fn codec(input: &DeriveInput, data: &DataStruct) -> syn::Result<TokenStream> {
     let container = attrs::container(&input.attrs)?;
@@ -41,7 +31,7 @@ pub fn codec(input: &DeriveInput, data: &DataStruct) -> syn::Result<TokenStream>
     let self_delimiting = fields.iter().map(|Field { codec, span, .. }| {
         // Higher-ranked, for a struct without generics not to be refused
         // when its last field isn't self-delimiting: the struct then isn't.
-        quote_spanned!(*span=> for<'__fiole> #codec: ::fiole::codec::SelfDelimiting)
+        span.respan(quote!( for<'__fiole> #codec: ::fiole::codec::SelfDelimiting))
     });
     let existing_split = existing();
     let split = split(&fields).map(|body| {
@@ -97,18 +87,7 @@ fn fields(input: &DeriveInput, data: &DataStruct) -> syn::Result<Vec<Field>> {
     data.fields
         .iter()
         .enumerate()
-        .map(|(index, field)| {
-            let codec = attrs::field(field)?;
-            Ok(Field {
-                member: field
-                    .ident
-                    .clone()
-                    .map_or_else(|| Member::from(index), Member::Named),
-                ty: field.ty.clone(),
-                span: codec.span(),
-                codec,
-            })
-        })
+        .map(|(index, field)| Field::new(index, field))
         .collect()
 }
 
@@ -159,21 +138,21 @@ fn bounds(fields: &[Field], container: &Container) -> (Vec<TokenStream>, Vec<Tok
         },
     ) in fields.iter().enumerate()
     {
-        encode.push(quote_spanned!(*span=> #codec: ::fiole::codec::Encode));
-        encode.push(quote_spanned!(*span=> #ty: ::fiole::derive_support::EncodedBy<#codec>));
-        decode.push(quote_spanned!(*span=> #codec: ::fiole::codec::Decode));
-        decode.push(quote_spanned!(*span=> #ty: ::fiole::derive_support::DecodedBy<#codec>));
+        encode.push(span.respan(quote!( #codec: ::fiole::codec::Encode)));
+        encode.push(span.respan(quote!( #ty: ::fiole::derive_support::EncodedBy<#codec>)));
+        decode.push(span.respan(quote!( #codec: ::fiole::codec::Decode)));
+        decode.push(span.respan(quote!( #ty: ::fiole::derive_support::DecodedBy<#codec>)));
         if index != last {
-            encode.push(quote_spanned!(*span=> #codec: ::fiole::codec::SelfDelimiting));
-            decode.push(quote_spanned!(*span=> #codec: ::fiole::codec::SelfDelimiting));
+            encode.push(span.respan(quote!( #codec: ::fiole::codec::SelfDelimiting)));
+            decode.push(span.respan(quote!( #codec: ::fiole::codec::SelfDelimiting)));
         }
         if let Some(error) = &container.error {
-            encode.push(quote_spanned!(*span=>
+            encode.push(span.respan(quote!(
                 #error: ::core::convert::From<<#codec as ::fiole::codec::Encode>::Error>
-            ));
-            decode.push(quote_spanned!(*span=>
+            )));
+            decode.push(span.respan(quote!(
                 #error: ::core::convert::From<<#codec as ::fiole::codec::Decode>::Error>
-            ));
+            )));
         }
     }
     (encode, decode)
@@ -218,9 +197,9 @@ fn encode(fields: &[Field], container: &Container, item: &TokenStream) -> TokenS
         )| {
             // With the span of the field, for an error in it to be the same as
             // the one of its bound, and shown once
-            let item = quote_spanned!(*span=>
+            let item = span.respan(quote!(
                 <#ty as ::fiole::derive_support::EncodedBy<#codec>>::borrow_item(&item.#member)
-            );
+            ));
             quote! {
                 let into = <#codec as ::fiole::codec::Encode>::encode(into, #item) #wrap?;
             }
@@ -269,9 +248,9 @@ fn decode(
             },
             var,
         )| {
-            let field = quote_spanned!(*span=>
+            let field = span.respan(quote!(
                 <#ty as ::fiole::derive_support::DecodedBy<#codec>>::from_item(#var)
-            );
+            ));
             quote!(#member: #field)
         },
     );
@@ -305,9 +284,9 @@ fn split(fields: &[Field]) -> Option<TokenStream> {
             quote!((#(#codecs),*))
         }
     };
-    let bound = quote_spanned!(*span=>
+    let bound = span.respan(quote!(
         for<'__fiole> #head: ::fiole::codec::Encode + ::fiole::codec::SelfDelimiting
-    );
+    ));
     Some(quote! {
         #bound
         {

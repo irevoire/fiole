@@ -1,0 +1,19 @@
+error[E0599]: the associated function or constant `encode_alloc` exists for tuple `(Key, U8)`, but its trait bounds were not satisfied
+  --> tests/ui/final_enum_in_the_middle_of_a_tuple.rs:14:18
+   |
+ 8 | enum Key {
+   | -------- doesn't satisfy `Key: SelfDelimiting`
+...
+14 |     <(Key, U8)>::encode_alloc(&(Key::Version, 7)).unwrap();
+   |                  ^^^^^^^^^^^^ associated function or constant cannot be called on `(Key, U8)` due to unsatisfied trait bounds
+   |
+   = note: the following trait bounds were not satisfied:
+           `Key: SelfDelimiting`
+           which is required by `(Key, U8): Encode`
+           `(Key, U8): Encode`
+           which is required by `&(Key, U8): Encode`
+note: the trait `SelfDelimiting` must be implemented
+  --> $WORKSPACE/src/codec/mod.rs
+   |
+   | pub trait SelfDelimiting {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^

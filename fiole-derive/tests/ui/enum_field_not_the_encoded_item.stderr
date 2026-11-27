@@ -1,0 +1,17 @@
+error[E0277]: a field of type `String` can't be written with the codec `U32<BigEndian>`
+ --> tests/ui/enum_field_not_the_encoded_item.rs:7:26
+  |
+7 |     User(#[fiole(codec = fiole::codec::OrderedU32)] String) = 1,
+  |                          ^^^^^^^^^^^^^^^^^^^^^^^^ `U32<BigEndian>` doesn't write a `String`
+  |
+  = help: the trait `fiole::derive_support::EncodedBy<U32<BigEndian>>` is not implemented for `String`
+  = note: a field must be the item its codec writes, or borrow it
+
+error[E0277]: a field of type `String` can't be read with the codec `U32<BigEndian>`
+ --> tests/ui/enum_field_not_the_encoded_item.rs:7:26
+  |
+7 |     User(#[fiole(codec = fiole::codec::OrderedU32)] String) = 1,
+  |                          ^^^^^^^^^^^^^^^^^^^^^^^^ `U32<BigEndian>` doesn't read a `String`
+  |
+  = help: the trait `fiole::derive_support::DecodedBy<U32<BigEndian>>` is not implemented for `String`
+  = note: a field must be the item its codec reads, or be made from it with `From`

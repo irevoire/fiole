@@ -1,17 +1,21 @@
-//! `#[derive(Fiole)]` on an enum, from the point of view of its users: a
-//! variant is written as its discriminant, with the tag codec of the enum.
+//! `#[derive(Fiole)]` on an enum, from the point of view of its users.
+//! We starts by writting the discriminant with the `tag` codec of the whole enum.
+//! Then, the content of the variant is written like it would be written from a struct.
 
 use std::convert::Infallible;
 use std::fmt::Debug;
+use std::marker::PhantomData;
 
 use arbitrary::Arbitrary;
 use byteorder::BigEndian;
+use byteview::StrView;
 
-use crate::codec::{
-    check_order_preserving, check_round_trip, check_self_delimiting, Decode, DecodingVec, Encode,
-    EnumError2, EnumError3, OrderedI32, SelfDelimiting, VarU64, VarUintDecodeError, U16, U8,
-};
 use crate::Fiole;
+use crate::codec::{
+    Decode, DecodingVec, Encode, EnumError2, EnumError3, EnumError4, OrderedI32, OrderedU32,
+    SelfDelimiting, Str, Terminated, Text, TextDecodeError, TupleError2, U8, U16, VarU64,
+    VarUintDecodeError, check_order_preserving, check_round_trip, check_self_delimiting,
+};
 
 /// The bytes of `item` as `C` writes them.
 fn encoded<C: Encode<Error: Debug>>(item: &C::Item) -> Vec<u8> {
@@ -26,6 +30,26 @@ fn decoded<C: Decode<Error: Debug>>(bytes: &[u8]) -> C::Item {
 }
 
 fn assert_self_delimiting<C: SelfDelimiting>() {}
+
+/// Whether `C` is self-delimiting, to also check when it isn't: the
+/// inherent const only exists when it is, and wins over the one of the trait.
+macro_rules! is_self_delimiting {
+    ($codec:ty) => {
+        <IsSelfDelimiting<$codec>>::IS
+    };
+}
+
+struct IsSelfDelimiting<C: ?Sized>(PhantomData<C>);
+
+trait NotSelfDelimiting {
+    const IS: bool = false;
+}
+
+impl<C: ?Sized> NotSelfDelimiting for IsSelfDelimiting<C> {}
+
+impl<C: SelfDelimiting + ?Sized> IsSelfDelimiting<C> {
+    const IS: bool = true;
+}
 
 /// What Kefir did, tagged with the `VarU64` codec by default.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Arbitrary, Fiole)]
@@ -119,4 +143,185 @@ fn enums_sort_like_their_discriminants_with_an_ordered_tag() {
     arbtest::arbtest(check_order_preserving::<Event, Event>);
     arbtest::arbtest(check_order_preserving::<Shaved, Shaved>);
     arbtest::arbtest(check_order_preserving::<Mood, Mood>);
+}
+
+/// What the keyspace of Kefir is made of
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Arbitrary, Fiole)]
+#[repr(u8)]
+enum Key {
+    Version = 0,
+    User(#[fiole(codec = OrderedU32)] u32) = 1,
+    Meal {
+        #[fiole(codec = OrderedU32)]
+        at: u32,
+        #[fiole(codec = U8)]
+        bowls: u8,
+    } = 2,
+    Note(#[fiole(codec = Text<String>)] String) = 3,
+}
+
+#[test]
+fn a_variant_is_written_as_its_tag_then_its_fields() {
+    assert_eq!(encoded::<Key>(&Key::Version), b"\x00");
+    assert_eq!(
+        encoded::<Key>(&Key::User(7)),
+        encoded::<(VarU64, OrderedU32)>(&(1, 7))
+    );
+    assert_eq!(
+        encoded::<Key>(&Key::Meal { at: 1800, bowls: 2 }),
+        encoded::<(VarU64, OrderedU32, U8)>(&(2, 1800, 2))
+    );
+    assert_eq!(
+        encoded::<Key>(&Key::Note("drools a lot".to_string())),
+        b"\x03drools a lot"
+    );
+    for key in [
+        Key::Version,
+        Key::User(7),
+        Key::Meal { at: 1800, bowls: 2 },
+        Key::Note("drools a lot".to_string()),
+    ] {
+        assert_eq!(decoded::<Key>(&encoded::<Key>(&key)), key);
+    }
+}
+
+#[test]
+fn the_error_of_a_variant_is_the_one_of_its_fields() {
+    assert_errors::<
+        Key,
+        EnumError4<
+            Infallible,
+            Infallible,
+            Infallible,
+            TupleError2<Infallible, Infallible>,
+            Infallible,
+        >,
+        EnumError4<
+            VarUintDecodeError,
+            Infallible,
+            std::io::Error,
+            TupleError2<std::io::Error, std::io::Error>,
+            TextDecodeError<Infallible>,
+        >,
+    >();
+    // A meal cut after its time, like corrupted bytes
+    let error = Key::decode(&mut DecodingVec::new(b"\x02\x00\x00\x07\x08")).unwrap_err();
+    assert!(matches!(error, EnumError4::V3(TupleError2::C2(_))));
+    let error = Key::decode(&mut DecodingVec::new(b"\x03\xff")).unwrap_err();
+    assert!(matches!(error, EnumError4::V4(_)));
+}
+
+/// Like `Key`, without the variant that reads till the end.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Arbitrary, Fiole)]
+#[repr(u8)]
+enum Bounded {
+    Version = 0,
+    User(#[fiole(codec = OrderedU32)] u32) = 1,
+    Meal {
+        #[fiole(codec = OrderedU32)]
+        at: u32,
+        #[fiole(codec = U8)]
+        bowls: u8,
+    } = 2,
+}
+
+#[test]
+fn an_enum_is_self_delimiting_when_the_last_field_of_every_variant_is() {
+    assert_self_delimiting::<Bounded>();
+    let bytes = <(Bounded, U8)>::encode_alloc(&(Bounded::User(7), 3))
+        .unwrap()
+        .finish();
+    assert_eq!(decoded::<(Bounded, U8)>(&bytes), (Bounded::User(7), 3));
+}
+
+#[test]
+fn enums_with_fields_survive_a_round_trip() {
+    arbtest::arbtest(check_round_trip::<Key, Key>);
+}
+
+#[test]
+fn enums_with_fields_is_self_delimited() {
+    arbtest::arbtest(check_self_delimiting::<Bounded, Bounded>);
+}
+
+#[test]
+fn enums_with_fields_sort_like_their_variants_then_their_fields() {
+    arbtest::arbtest(check_order_preserving::<Key, Key>);
+}
+
+/// A variant with named fields, read back without copying the strings.
+#[derive(Debug, PartialEq, Fiole)]
+#[repr(u8)]
+enum Truc {
+    Version = 0,
+    User {
+        #[fiole(codec = Terminated<Str>)]
+        username: StrView,
+        #[fiole(codec = Str)]
+        dog: StrView,
+    } = 1,
+}
+
+#[test]
+fn a_variant_with_named_fields_is_written_like_the_tuple_of_its_fields() {
+    let user = Truc::User {
+        username: "irevoire".into(),
+        dog: "kefir".into(),
+    };
+    assert_eq!(encoded::<Truc>(&user), b"\x01irevoire\x00kefir");
+    assert_eq!(
+        encoded::<Truc>(&user),
+        encoded::<(VarU64, &Terminated<Str>, &Str)>(&(1, "irevoire", "kefir"))
+    );
+    assert_eq!(decoded::<Truc>(&encoded::<Truc>(&user)), user);
+    assert_eq!(decoded::<Truc>(b"\x00"), Truc::Version);
+}
+
+/// An enum in the fields of another: `Bounded` is self-delimiting, so it can
+/// be followed by another field, and `Nested` is self-delimiting as well.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Arbitrary, Fiole)]
+#[repr(u8)]
+enum Nested {
+    Version = 0,
+    Meal(#[fiole(codec = Bounded)] Bounded, #[fiole(codec = U8)] u8) = 1,
+    Last(#[fiole(codec = Bounded)] Bounded) = 2,
+}
+
+/// The last field of `Bad` is `Key`, which isn't self-delimiting: `Bad`
+/// is still a codec, but isn't self-delimiting either.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Arbitrary, Fiole)]
+#[repr(u8)]
+enum Bad {
+    Version = 0,
+    Key(#[fiole(codec = Bounded)] Bounded, #[fiole(codec = Key)] Key) = 1,
+}
+
+#[test]
+fn an_enum_in_a_variant_is_written_with_its_own_tag() {
+    let nested = Nested::Meal(Bounded::User(7), 3);
+    assert_eq!(
+        encoded::<Nested>(&nested),
+        encoded::<(VarU64, Bounded, U8)>(&(1, Bounded::User(7), 3))
+    );
+    assert_eq!(encoded::<Nested>(&nested), b"\x01\x01\x00\x00\x00\x07\x03");
+    assert_eq!(decoded::<Nested>(&encoded::<Nested>(&nested)), nested);
+
+    let bad = Bad::Key(Bounded::Version, Key::Note("poops a lot".to_string()));
+    assert_eq!(encoded::<Bad>(&bad), b"\x01\x00\x03poops a lot");
+    assert_eq!(decoded::<Bad>(&encoded::<Bad>(&bad)), bad);
+}
+
+#[test]
+fn an_enum_is_self_delimiting_only_when_the_enums_it_contains_are() {
+    const {
+        assert!(is_self_delimiting!(Bounded));
+        assert!(is_self_delimiting!(Nested));
+        assert!(!is_self_delimiting!(Key));
+        assert!(!is_self_delimiting!(Bad));
+    }
+
+    arbtest::arbtest(check_self_delimiting::<Nested, Nested>);
+    arbtest::arbtest(check_round_trip::<Bad, Bad>);
+    arbtest::arbtest(check_order_preserving::<Nested, Nested>);
+    arbtest::arbtest(check_order_preserving::<Bad, Bad>);
 }

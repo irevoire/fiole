@@ -4,7 +4,7 @@ use fiole::Fiole;
 #[repr(u8)]
 enum Key {
     Version = 0,
-    Users(#[fiole(codec = fiole::codec::OrderedU32)] u32) = 1,
+    User(#[fiole(codec = fiole::codec::OrderedU32)] String) = 1,
 }
 
 fn main() {}

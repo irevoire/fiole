@@ -2,7 +2,7 @@ error[E0277]: `Text<u32>` decodes everything till the end, so it can't be follow
  --> tests/ui/enum_tag_not_self_delimiting.rs:5:15
   |
 5 | #[fiole(tag = fiole::codec::Text<u32>)]
-  |               ^^^^^ it can only be the last element of a tuple of codecs, or the last field of a struct deriving `Fiole`
+  |               ^^^^^^^^^^^^^^^^^^^^^^^ it can only be the last element of a tuple of codecs, or the last field of a struct deriving `Fiole`
   |
   = help: the trait `SelfDelimiting` is not implemented for `Text<u32>`
   = note: wrap it in `Fixed`, `Terminated` or `SizedCodec` for it to know where it ends

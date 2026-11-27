@@ -23,5 +23,5 @@ note: required for `Inner` to implement `SelfDelimiting`
    |        ^^^^^
 ...
  9 |     #[fiole(codec = Text<u32>)]
-   |                     ---- unsatisfied trait bound
+   |                             - unsatisfied trait bound
    = help: consider manually implementing `SelfDelimiting` to avoid undesired bounds

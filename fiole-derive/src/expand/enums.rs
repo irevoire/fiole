@@ -1,22 +1,47 @@
 //! The impls of `#[derive(Fiole)]` on an enum.
 
 use proc_macro2::TokenStream;
-use quote::{format_ident, quote, quote_spanned};
-use syn::spanned::Spanned;
+use quote::{format_ident, quote};
 use syn::{DataEnum, DeriveInput, Expr, Ident, Type};
 
-use super::MAX_FIELDS;
+use super::{Field, WholeSpan, MAX_FIELDS};
 use crate::attrs::{self, EnumContainer};
 
 /// The most variants an enum can have without its own error.
 /// Afterward the user must specify their own custom error type.
 const MAX_VARIANTS: usize = 32;
 
-/// A variant of the enum, and the tag it's written with.
+/// A variant of the enum, the tag it's written with, then its fields.
 struct Variant<'a> {
     ident: &'a Ident,
     /// Its discriminant, which is the value of its tag.
     tag: &'a Expr,
+    fields: Vec<Field>,
+}
+
+impl Variant<'_> {
+    /// Express the variant with every fields named after the following pattern:
+    /// `_fiole_field_{index}`, that way we're sure we never have conflict and don't
+    /// have to handle the user defined name.
+    ///
+    /// In the end the whole generated code will looks like that;
+    /// `Enum::Users { 0: __fiole_field_0 }`.
+    /// And this form can be used in multiple places to either:
+    /// - match on the variant, in a match statement, a `if let` or even a `let else`
+    /// - create the variant (a return, a let, anything)
+    fn with_vars(&self, enum_ident: &Ident) -> TokenStream {
+        let ident = self.ident;
+        let members = self.fields.iter().map(|Field { member, .. }| member);
+        let vars = vars(&self.fields);
+        quote!(#enum_ident::#ident { #(#members: #vars),* })
+    }
+}
+
+/// The variables the fields are bound to.
+fn vars(fields: &[Field]) -> Vec<Ident> {
+    (0..fields.len())
+        .map(|index| format_ident!("__fiole_field_{index}"))
+        .collect()
 }
 
 pub fn codec(input: &DeriveInput, data: &DataEnum) -> syn::Result<TokenStream> {
@@ -59,18 +84,16 @@ pub fn codec(input: &DeriveInput, data: &DataEnum) -> syn::Result<TokenStream> {
                 ),
             ));
         }
-        for field in &variant.fields {
-            attrs::field(field)?;
-        }
-        if !variant.fields.is_empty() {
-            return Err(syn::Error::new_spanned(
-                &variant.fields,
-                "TODO(commit 5): only the variants without fields are supported for now",
-            ));
-        }
+        let fields = variant
+            .fields
+            .iter()
+            .enumerate()
+            .map(|(index, field)| Field::new(index, field))
+            .collect::<syn::Result<_>>()?;
         variants.push(Variant {
             ident: &variant.ident,
             tag: discriminant,
+            fields,
         });
     }
     if let Some(error) = error {
@@ -91,11 +114,22 @@ pub fn codec(input: &DeriveInput, data: &DataEnum) -> syn::Result<TokenStream> {
     let tag = tag.unwrap_or_else(|| syn::parse_quote!(::fiole::codec::VarU64));
     // The tag is followed by the fields of the variant, so it must know
     // where it ends.
-    let tag_bound = quote_spanned!(tag.span()=> #tag: ::fiole::codec::SelfDelimiting);
-    let tag_encode = quote_spanned!(tag.span()=> #tag: ::fiole::codec::Encode);
-    let tag_decode = quote_spanned!(tag.span()=> #tag: ::fiole::codec::Decode);
+    let tag_span = WholeSpan::of(&tag);
+    let tag_bound = tag_span.respan(quote!(#tag: ::fiole::codec::SelfDelimiting));
+    let tag_encode = tag_span.respan(quote!(#tag: ::fiole::codec::Encode));
+    let tag_decode = tag_span.respan(quote!(#tag: ::fiole::codec::Decode));
     let encode = encode(&variants, &tag, enum_ident);
     let decode = decode(&variants, &tag, enum_ident);
+    let (encode_bounds, decode_bounds) = bounds(&variants);
+    // Until rust stabilise the `auto_trait` feature we have to confuse it
+    // with higher-ranked types `for<'_>` so it let us implements `SelfDelimiting`
+    // only if all the fields of all the variants of the enum implements it.
+    let self_delimiting = variants
+        .iter()
+        .filter_map(|Variant { fields, .. }| fields.last())
+        .map(|Field { codec, span, .. }| {
+            span.respan(quote!( for<'__fiole> #codec: ::fiole::codec::SelfDelimiting))
+        });
     let existing_encode = existing();
     let existing_decode = existing();
     let existing_self_delimiting = existing();
@@ -103,52 +137,135 @@ pub fn codec(input: &DeriveInput, data: &DataEnum) -> syn::Result<TokenStream> {
     Ok(quote! {
         #[automatically_derived]
         impl #impl_generics ::fiole::codec::Encode for #enum_ident #ty_generics
-        where #(#existing_encode,)* #tag_encode, #tag_bound,
+        where #(#existing_encode,)* #tag_encode, #tag_bound, #(#encode_bounds,)*
         {
             #encode
         }
 
         #[automatically_derived]
         impl #impl_generics ::fiole::codec::Decode for #enum_ident #ty_generics
-        where #(#existing_decode,)* #tag_decode, #tag_bound,
+        where #(#existing_decode,)* #tag_decode, #tag_bound, #(#decode_bounds,)*
         {
             #decode
         }
 
         #[automatically_derived]
         impl #impl_generics ::fiole::codec::SelfDelimiting for #enum_ident #ty_generics
-        where #(#existing_self_delimiting,)* #tag_bound,
+        where #(#existing_self_delimiting,)* #tag_bound, #(#self_delimiting,)*
         {}
     })
 }
 
-/// The error type of the codec on a specific field.
-/// Generate the proper `EnumErrorN` containing the encoding/decoding error of
-/// the tag.
-/// TODO: Currently, all the fields are tagged as `Infallible` because we don't
-/// handle proper enum types but only unit variants.
+/// Generates all the requires bounds of `Encode` and `Decode`.
+/// Every fields must implements `Encode` and `Decode`.
+/// And every fields except the last must implement `SelfDelimiting`.
+/// That applies to all variants.
+fn bounds(variants: &[Variant]) -> (Vec<TokenStream>, Vec<TokenStream>) {
+    let mut encode = Vec::new();
+    let mut decode = Vec::new();
+    for Variant { fields, .. } in variants {
+        let last = fields.len().saturating_sub(1);
+        for (
+            index,
+            Field {
+                ty, codec, span, ..
+            },
+        ) in fields.iter().enumerate()
+        {
+            encode.push(span.respan(quote!( #codec: ::fiole::codec::Encode)));
+            encode.push(span.respan(quote!( #ty: ::fiole::derive_support::EncodedBy<#codec>)));
+            decode.push(span.respan(quote!( #codec: ::fiole::codec::Decode)));
+            decode.push(span.respan(quote!( #ty: ::fiole::derive_support::DecodedBy<#codec>)));
+            if index != last {
+                encode.push(span.respan(quote!( #codec: ::fiole::codec::SelfDelimiting)));
+                decode.push(span.respan(quote!( #codec: ::fiole::codec::SelfDelimiting)));
+            }
+        }
+    }
+    (encode, decode)
+}
+
+/// Generates the error type of the codec.
+/// It's a huge `EnumErrorN` starting with the error of the tag,
+/// followed by the error of each variant. The error of a variant is
+/// `Infallible` without fields, the error of its codec with one field, and
+/// the `TupleErrorN` of the errors of its codecs when there is several fields.
 fn error_type(variants: &[Variant], tag: &Type, of: &TokenStream) -> TokenStream {
     let enum_error = format_ident!("EnumError{}", variants.len());
-    let payloads = variants.iter().map(|_| quote!(::core::convert::Infallible));
+    let payloads = variants
+        .iter()
+        .map(|Variant { fields, .. }| match &fields[..] {
+            [] => quote!(::core::convert::Infallible),
+            [Field { codec, .. }] => quote!(<#codec as #of>::Error),
+            fields => {
+                let tuple_error = format_ident!("TupleError{}", fields.len());
+                let errors = fields
+                    .iter()
+                    .map(|Field { codec, .. }| quote!(<#codec as #of>::Error));
+                quote!(::fiole::codec::#tuple_error<#(#errors),*>)
+            }
+        });
     quote!(::fiole::codec::#enum_error<<#tag as #of>::Error, #(#payloads),*>)
+}
+
+/// Generates the code that `.map_err` on the inner codec to wraps their error type
+/// into our `EnumErrorN` type and on the right variant.
+fn wraps(fields: &[Field], position: usize, variants: usize) -> Vec<TokenStream> {
+    let enum_error = format_ident!("EnumError{variants}");
+    let variant = format_ident!("V{}", position + 1);
+    if let [_] = fields {
+        return vec![quote!(.map_err(::fiole::codec::#enum_error::#variant))];
+    }
+    let tuple_error = format_ident!("TupleError{}", fields.len());
+    (1..=fields.len())
+        .map(|index| {
+            let field = format_ident!("C{index}");
+            quote! {
+                .map_err(|error| ::fiole::codec::#enum_error::#variant(
+                    ::fiole::codec::#tuple_error::#field(error),
+                ))
+            }
+        })
+        .collect()
 }
 
 fn encode(variants: &[Variant], tag: &Type, enum_ident: &Ident) -> TokenStream {
     let error = error_type(variants, tag, &quote!(::fiole::codec::Encode));
     let enum_error = format_ident!("EnumError{}", variants.len());
-    let arms = variants.iter().map(|Variant { ident, tag: value }| {
-        // The error should point to the user defined discriminant and not to our generated code
-        let value = quote_spanned!(value.span()=>
-            let tag: &<#tag as ::fiole::codec::Encode>::Item = &(#value);
-        );
-        quote! {
-            #enum_ident::#ident => {
-                #value
-                <#tag as ::fiole::codec::Encode>::encode(into, tag)
-                    .map_err(::fiole::codec::#enum_error::Tag)
+    let arms =
+        variants.iter().enumerate().map(|(position, variant)| {
+            let Variant {
+                tag: value, fields, ..
+            } = variant;
+            // The error should point to the user defined discriminant and not to our generated code
+            let value = WholeSpan::of(value).respan(quote!(
+                let tag: &<#tag as ::fiole::codec::Encode>::Item = &(#value);
+            ));
+            let encodes = fields
+            .iter()
+            .zip(vars(fields))
+            .zip(wraps(fields, position, variants.len()))
+            .map(|((Field { ty, codec, span, .. }, var), wrap)| {
+                // With the span of the field, for an error in it to be the same as
+                // the one of its bound, and shown once
+                let item = span.respan(quote!(
+                    <#ty as ::fiole::derive_support::EncodedBy<#codec>>::borrow_item(#var)
+                ));
+                quote! {
+                    let into = <#codec as ::fiole::codec::Encode>::encode(into, #item) #wrap?;
+                }
+            });
+            let pattern = variant.with_vars(enum_ident);
+            quote! {
+                #pattern => {
+                    #value
+                    let into = <#tag as ::fiole::codec::Encode>::encode(into, tag)
+                        .map_err(::fiole::codec::#enum_error::Tag)?;
+                    #(#encodes)*
+                    ::core::result::Result::Ok(into)
+                }
             }
-        }
-    });
+        });
     quote! {
         type Item = Self;
         type Error = #error;
@@ -167,15 +284,42 @@ fn encode(variants: &[Variant], tag: &Type, enum_ident: &Ident) -> TokenStream {
 fn decode(variants: &[Variant], tag: &Type, enum_ident: &Ident) -> TokenStream {
     let error = error_type(variants, tag, &quote!(::fiole::codec::Decode));
     let enum_error = format_ident!("EnumError{}", variants.len());
-    let checks = variants.iter().map(|Variant { ident, tag: value }| {
-        let matches = quote_spanned!(value.span()=> tag == (#value));
+    let checks = variants.iter().enumerate().map(|(position, variant)| {
+        let Variant {
+            tag: value, fields, ..
+        } = variant;
+        let matches = WholeSpan::of(value).respan(quote!(tag == (#value)));
+        let decodes = fields
+            .iter()
+            .zip(vars(fields))
+            .zip(wraps(fields, position, variants.len()))
+            .map(
+                |(
+                    (
+                        Field {
+                            ty, codec, span, ..
+                        },
+                        var,
+                    ),
+                    wrap,
+                )| {
+                    let field = span.respan(quote!(
+                        <#ty as ::fiole::derive_support::DecodedBy<#codec>>::from_item(
+                            <#codec as ::fiole::codec::Decode>::decode(bytes) #wrap?
+                        )
+                    ));
+                    quote!(let #var = #field;)
+                },
+            );
+        let variant = variant.with_vars(enum_ident);
         quote! {
             // If the user specified a discriminant out of the range of a tag it
             // generate a warning when we match on it. But rustc already generates
             // a warning when it was defined so we don't need to output our warning.
             #[allow(unused_comparisons)]
             if #matches {
-                return ::core::result::Result::Ok(#enum_ident::#ident);
+                #(#decodes)*
+                return ::core::result::Result::Ok(#variant);
             }
         }
     });
