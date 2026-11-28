@@ -1,0 +1,5 @@
+error: `FooBar` and `Foo_Bar` both give the const `FOO_BAR`. Rename one of them
+ --> tests/ui/enum_parts_with_the_same_const.rs:9:5
+  |
+9 |     Foo_Bar = 1,
+  |     ^^^^^^^

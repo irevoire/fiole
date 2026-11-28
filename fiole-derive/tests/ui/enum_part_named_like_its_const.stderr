@@ -1,0 +1,5 @@
+error: the const of this part would be named `HTTP` like the variant. Rust would always pick the variant. Rename it, like `Http`
+ --> tests/ui/enum_part_named_like_its_const.rs:7:5
+  |
+7 |     HTTP = 0,
+  |     ^^^^

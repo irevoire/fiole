@@ -1,0 +1,11 @@
+error: `value` defines the codec the values of this part are written with, for example: `value = Str`, or `value = Parts` to split it further
+ --> tests/ui/enum_value_not_a_type.rs:5:21
+  |
+5 |     #[fiole(value = 1)]
+  |                     ^
+
+error: `value` needs a value, like `value = Str`
+  --> tests/ui/enum_value_not_a_type.rs:11:13
+   |
+11 |     #[fiole(value)]
+   |             ^^^^^

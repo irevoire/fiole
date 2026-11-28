@@ -10,8 +10,8 @@ use std::{
 };
 
 use crate::{
-    Error, Guard, Iter, KeyRange, Rtxn, Wtxn,
     codec::{Decode, Encode, EncodingVec, Split},
+    Error, Guard, Iter, KeyRange, Part, Parts, Rtxn, SplitInParts, Wtxn,
 };
 
 /// Marks a [`Keyspace`] whose prefix is known to be empty: the one returned by
@@ -324,8 +324,7 @@ impl<Key, Value, Kind> Keyspace<Key, Value, Kind> {
     where
         Key: Split,
     {
-        let prefix = Key::Head::encode(EncodingVec::with_prefix(&self.prefix, 0), head)?;
-        Ok(self.with_prefix(prefix.into_fjall_slice()))
+        Ok(self.with_prefix(self.with_head::<Key::Head>(head)?))
     }
 
     /// Decodes `key`, a key as it's stored in fjall, prefix included, if
@@ -364,6 +363,12 @@ impl<Key, Value, Kind> Keyspace<Key, Value, Kind> {
             return None;
         }
         Some(Key::decode(&mut key.slice(self.prefix.len()..).into()))
+    }
+
+    /// The prefix of this keyspace followed by `head`, written with `Head`.
+    fn with_head<Head: Encode>(&self, head: &Head::Item) -> Result<Slice, Head::Error> {
+        let prefix = Head::encode(EncodingVec::with_prefix(&self.prefix, 0), head)?;
+        Ok(prefix.into_fjall_slice())
     }
 
     #[inline]
@@ -601,6 +606,19 @@ impl<Key, Value, Kind> Keyspace<Key, Value, Kind> {
             wtxn.remove(&self.inner, key);
         }
         Ok(())
+    }
+}
+
+impl<Parent: SplitInParts, Kind> Keyspace<Parent, Parts, Kind> {
+    /// Specify one part of the keyspace.
+    pub fn part<Key, Value>(
+        &self,
+        part: Part<Parent, Key, Value>,
+    ) -> Result<Keyspace<Key, Value, Prefixed>, <Parent::Tag as Encode>::Error>
+    where
+        <Parent::Tag as Encode>::Item: 'static,
+    {
+        Ok(self.with_prefix(self.with_head::<Parent::Tag>(part.tag)?))
     }
 }
 
@@ -920,8 +938,8 @@ mod test {
 
     use super::successor;
     use crate::{
-        Database, Keyspace, KeyspaceCreateOptions, Root,
-        codec::{Bytes, Str, Terminated, U8, U32},
+        codec::{Bytes, Str, Terminated, Unit, U32, U8},
+        Database, Keyspace, KeyspaceCreateOptions, Part, Parts, Root, SplitInParts,
     };
 
     fn setup() -> (tempfile::TempDir, Database, Keyspace<U8, Str, Root>) {
@@ -1826,5 +1844,112 @@ mod test {
         assert_eq!(keys(root.prefixed(&"ke").unwrap().iter(&wtxn)), [1]);
         assert_eq!(keys(root.prefixed(&"kefir").unwrap().iter(&wtxn)), [2]);
         assert!(root.prefixed(&"k").unwrap().is_empty(&wtxn).unwrap());
+    }
+
+    /// What `#[derive(Fiole)]` will generate for an enum split in parts,
+    /// written by hand.
+    enum Main {}
+
+    impl SplitInParts for Main {
+        type Tag = U8;
+    }
+
+    impl Main {
+        const USERS: Part<Main, U32<BigEndian>, Str> = Part::new(&1);
+        const MEALS: Part<Main, (U32<BigEndian>, U8), Str> = Part::new(&2);
+        const QUEUE: Part<Main, Queue, Parts> = Part::new(&3);
+    }
+
+    /// The part `Main::QUEUE`, itself split in parts tagged by name.
+    enum Queue {}
+
+    impl SplitInParts for Queue {
+        type Tag = Terminated<Str>;
+    }
+
+    impl Queue {
+        const VERSION: Part<Queue, Unit, U8> = Part::new("version");
+        const ENQUEUED: Part<Queue, U32<BigEndian>, Str> = Part::new("enqueued");
+    }
+
+    fn setup_parts() -> (tempfile::TempDir, Database, Keyspace<Main, Parts, Root>) {
+        let dir = tempfile::tempdir().unwrap();
+        let db = Database::builder(dir.path()).unwrap();
+        let ks = db
+            .keyspace::<Main, Parts>("main", KeyspaceCreateOptions::default)
+            .unwrap();
+        (dir, db, ks)
+    }
+
+    #[test]
+    fn parts_write_their_keys_after_their_tag() {
+        let (_dir, db, main) = setup_parts();
+        let queue = main.part(Main::QUEUE).unwrap();
+        let mut wtxn = db.write_tx().unwrap();
+        main.part(Main::USERS)
+            .unwrap()
+            .insert(&mut wtxn, &42, "kefir")
+            .unwrap();
+        main.part(Main::MEALS)
+            .unwrap()
+            .insert(&mut wtxn, &(1800, 2), "kibble")
+            .unwrap();
+        queue
+            .part(Queue::VERSION)
+            .unwrap()
+            .insert(&mut wtxn, &(), &3)
+            .unwrap();
+        queue
+            .part(Queue::ENQUEUED)
+            .unwrap()
+            .insert(&mut wtxn, &7, "shave the belly")
+            .unwrap();
+
+        assert_eq!(
+            raw_keys(&main, &wtxn),
+            [
+                &b"\x01\0\0\0\x2a"[..],
+                b"\x02\0\0\x07\x08\x02",
+                b"\x03enqueued\0\0\0\0\x07",
+                b"\x03version\0",
+            ]
+        );
+    }
+
+    #[test]
+    fn parts_only_see_their_own_keys() {
+        let (_dir, db, main) = setup_parts();
+        let users = main.part(Main::USERS).unwrap();
+        let queue = main.part(Main::QUEUE).unwrap();
+        let enqueued = queue.part(Queue::ENQUEUED).unwrap();
+        let mut wtxn = db.write_tx().unwrap();
+        users.insert(&mut wtxn, &1, "kefir").unwrap();
+        enqueued.insert(&mut wtxn, &1, "drool").unwrap();
+
+        assert_eq!(users.get(&wtxn, &1).unwrap().as_deref(), Some("kefir"));
+        assert_eq!(enqueued.get(&wtxn, &1).unwrap().as_deref(), Some("drool"));
+        assert_eq!(users.len(&wtxn).unwrap(), 1);
+        assert_eq!(enqueued.len(&wtxn).unwrap(), 1);
+        assert!(queue.part(Queue::VERSION).unwrap().is_empty(&wtxn).unwrap());
+        assert!(main.part(Main::MEALS).unwrap().is_empty(&wtxn).unwrap());
+
+        // Clearing a parent clears all its parts, and only them
+        queue.clear(&mut wtxn).unwrap();
+        assert!(enqueued.is_empty(&wtxn).unwrap());
+        assert_eq!(users.len(&wtxn).unwrap(), 1);
+    }
+
+    #[test]
+    fn a_part_keyed_by_a_tuple_can_be_prefixed() {
+        let (_dir, db, main) = setup_parts();
+        let meals = main.part(Main::MEALS).unwrap();
+        let mut wtxn = db.write_tx().unwrap();
+        for (at, bowl) in [(1800, 1), (1800, 2), (1900, 1)] {
+            meals.insert(&mut wtxn, &(at, bowl), "kibble").unwrap();
+        }
+
+        let at_1800 = meals.prefixed(&1800).unwrap();
+        assert_eq!(keys(at_1800.iter(&wtxn)), [1, 2]);
+        assert_eq!(&*at_1800.prefix, b"\x02\0\0\x07\x08");
     }
 }

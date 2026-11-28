@@ -1,0 +1,5 @@
+error: expected the keys of the variant, like `#[fiole(value = Str)]`
+ --> tests/ui/enum_variant_not_a_list.rs:5:5
+  |
+5 |     #[fiole]
+  |     ^^^^^^^^

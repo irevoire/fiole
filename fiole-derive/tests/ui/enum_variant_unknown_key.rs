@@ -2,7 +2,7 @@ use fiole::Fiole;
 
 #[derive(Fiole)]
 enum Event {
-    #[fiole(default)]
+    #[fiole(parts)]
     Drooled = 0,
 }
 

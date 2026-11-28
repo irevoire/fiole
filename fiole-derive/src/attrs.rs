@@ -1,6 +1,7 @@
 //! What the `#[fiole(...)]` attributes say:
 //! - On a stuct: `name` and `error`.
 //! - On an enum: `tag` and `error`.
+//! - On a variant: `value`.
 //! - On the fields of both: `codec`.
 
 use syn::meta::ParseNestedMeta;
@@ -116,30 +117,43 @@ pub fn enum_container(attrs: &[Attribute]) -> syn::Result<EnumContainer> {
     Ok(container)
 }
 
-/// Checks that `#[fiole(...)]` on a variant says nothing yet: everything it
-/// writes is given by the enum and the fields.
-pub fn variant(variant: &Variant) -> syn::Result<()> {
+/// The attributes on top of each variants.
+/// Currently, only `value` is supported. It's either used everywhere (the enum
+/// implements `Part`) or nowhere (the enum can be serialized as-is), but can't
+/// be used on some variant and not the others.
+pub fn variant(variant: &Variant) -> syn::Result<Option<Type>> {
+    let mut value_codec = None;
     for attr in fiole(&variant.attrs) {
         if !matches!(attr.meta, Meta::List(_)) {
             return Err(syn::Error::new_spanned(
                 attr,
-                "TODO(commit 9, `value` and `parts`). That's not allowed for now",
+                "expected the keys of the variant, like `#[fiole(value = Str)]`",
             ));
         }
         attr.parse_nested_meta(|meta| {
-            if meta.path.is_ident("codec") {
-                Err(meta.error(
+            if meta.path.is_ident("value") {
+                if value_codec.is_some() {
+                    return Err(meta.error("`value` can't be used twice"));
+                }
+                value_codec = Some(parse(
+                    value(&meta, "value", "value = Str")?,
+                    "`value` defines the codec the values of this part are written with, \
+                     for example: `value = Str`, or `value = Parts` to split it further",
+                )?);
+            } else if meta.path.is_ident("codec") {
+                return Err(meta.error(
                     "`codec` can only be given on the fields of the variant, \
                      not the variant itself: `Users(#[fiole(codec = OrderedU32)] u32)`",
-                ))
+                ));
             } else {
-                Err(meta.error(
-                    "TODO(commit 9, `value` and `parts`; commit 12, `rename`): That's not allowed for now",
-                ))
+                return Err(meta.error(
+                    "TODO(commit 12, `rename`): unknown key: a variant only takes `value`",
+                ));
             }
+            Ok(())
         })?;
     }
-    Ok(())
+    Ok(value_codec)
 }
 
 /// The codec of `field`, which its `#[fiole(codec = ...)]` must give: what a

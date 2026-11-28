@@ -1,0 +1,5 @@
+error: `value` can't be used twice
+ --> tests/ui/enum_value_twice.rs:5:40
+  |
+5 |     #[fiole(value = fiole::codec::Str, value = fiole::codec::Str)]
+  |                                        ^^^^^

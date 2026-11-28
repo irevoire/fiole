@@ -1,5 +1,5 @@
-error: TODO(commit 9, `value` and `parts`; commit 12, `rename`): That's not allowed for now
+error: TODO(commit 12, `rename`): unknown key: a variant only takes `value`
  --> tests/ui/enum_variant_unknown_key.rs:5:13
   |
-5 |     #[fiole(default)]
-  |             ^^^^^^^
+5 |     #[fiole(parts)]
+  |             ^^^^^

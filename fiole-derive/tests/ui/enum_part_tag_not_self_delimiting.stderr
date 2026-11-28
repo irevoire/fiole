@@ -1,0 +1,42 @@
+error[E0277]: `Text<u32>` decodes everything till the end, so it can't be followed by anything
+ --> tests/ui/enum_part_tag_not_self_delimiting.rs:4:15
+  |
+4 | #[fiole(tag = fiole::codec::Text<u32>)]
+  |               ^^^^^^^^^^^^^^^^^^^^^^^ it can only be the last element of a tuple of codecs, or the last field of a struct deriving `Fiole`
+  |
+  = help: the trait `SelfDelimiting` is not implemented for `Text<u32>`
+  = note: wrap it in `Fixed`, `Terminated` or `SizedCodec` for it to know where it ends
+  = help: the following other types implement trait `SelfDelimiting`:
+            &T
+            (C1, C2)
+            (C1, C2, C3)
+            (C1, C2, C3, C4)
+            (C1, C2, C3, C4, C5)
+            (C1, C2, C3, C4, C5, C6)
+            (C1, C2, C3, C4, C5, C6, C7)
+            (C1, C2, C3, C4, C5, C6, C7, C8)
+          and $N others
+
+error[E0277]: `Text<u32>` decodes everything till the end, so it can't be followed by anything
+ --> tests/ui/enum_part_tag_not_self_delimiting.rs:4:15
+  |
+4 | #[fiole(tag = fiole::codec::Text<u32>)]
+  |               ^^^^^^^^^^^^^^^^^^^^^^^ it can only be the last element of a tuple of codecs, or the last field of a struct deriving `Fiole`
+  |
+  = help: the trait `SelfDelimiting` is not implemented for `Text<u32>`
+  = note: wrap it in `Fixed`, `Terminated` or `SizedCodec` for it to know where it ends
+  = help: the following other types implement trait `SelfDelimiting`:
+            &T
+            (C1, C2)
+            (C1, C2, C3)
+            (C1, C2, C3, C4)
+            (C1, C2, C3, C4, C5)
+            (C1, C2, C3, C4, C5, C6)
+            (C1, C2, C3, C4, C5, C6, C7)
+            (C1, C2, C3, C4, C5, C6, C7, C8)
+          and $N others
+note: required by a bound in `fiole::SplitInParts::Tag`
+ --> $WORKSPACE/src/part.rs
+  |
+  |     type Tag: Encode + SelfDelimiting;
+  |                        ^^^^^^^^^^^^^^ required by this bound in `SplitInParts::Tag`

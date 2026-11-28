@@ -1,0 +1,11 @@
+error: this variant has no value, but `Users` has one: give every variant `#[fiole(value = ...)]` to split the enum in parts, or none of them to only derive a codec
+ --> tests/ui/enum_some_variants_not_parts.rs:7:5
+  |
+7 |     Meals = 1,
+  |     ^^^^^
+
+error: this variant has a value, but `Users` has none: give every variant `#[fiole(value = ...)]` to split the enum in parts, or none of them to only derive a codec
+  --> tests/ui/enum_some_variants_not_parts.rs:14:5
+   |
+14 |     Meals = 1,
+   |     ^^^^^

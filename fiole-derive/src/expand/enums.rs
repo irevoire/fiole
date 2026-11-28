@@ -1,5 +1,7 @@
 //! The impls of `#[derive(Fiole)]` on an enum.
 
+mod parts;
+
 use proc_macro2::TokenStream;
 use quote::{format_ident, quote};
 use syn::{DataEnum, DeriveInput, Expr, Ident, Type};
@@ -17,6 +19,9 @@ struct Variant<'a> {
     /// Its discriminant, which is the value of its tag.
     tag: &'a Expr,
     fields: Vec<Field>,
+    /// The codec of the values of its part.
+    /// It's `None` when the enum is only a codec.
+    value: Option<Type>,
 }
 
 impl Variant<'_> {
@@ -64,7 +69,7 @@ pub fn codec(input: &DeriveInput, data: &DataEnum) -> syn::Result<TokenStream> {
     }
     let mut variants = Vec::new();
     for (position, variant) in data.variants.iter().enumerate() {
-        attrs::variant(variant)?;
+        let value = attrs::variant(variant)?;
         let Some((_, discriminant)) = &variant.discriminant else {
             let ident = &variant.ident;
             return Err(syn::Error::new_spanned(
@@ -94,8 +99,10 @@ pub fn codec(input: &DeriveInput, data: &DataEnum) -> syn::Result<TokenStream> {
             ident: &variant.ident,
             tag: discriminant,
             fields,
+            value,
         });
     }
+    let split_in_parts = split_in_parts(&variants)?;
     let enum_ident = &input.ident;
     let (impl_generics, ty_generics, where_clause) = input.generics.split_for_impl();
     let existing = || {
@@ -127,6 +134,11 @@ pub fn codec(input: &DeriveInput, data: &DataEnum) -> syn::Result<TokenStream> {
     let existing_encode = existing();
     let existing_decode = existing();
     let existing_self_delimiting = existing();
+    let parts = if split_in_parts {
+        parts::parts(input, &variants, &tag, &[&tag_encode, &tag_bound])?
+    } else {
+        quote!()
+    };
 
     Ok(quote! {
         #[automatically_derived]
@@ -147,7 +159,33 @@ pub fn codec(input: &DeriveInput, data: &DataEnum) -> syn::Result<TokenStream> {
         impl #impl_generics ::fiole::codec::SelfDelimiting for #enum_ident #ty_generics
         where #(#existing_self_delimiting,)* #tag_bound, #(#self_delimiting,)*
         {}
+
+        #parts
     })
+}
+
+/// Check whether the enum is split in parts:
+/// - either every variants is a part and specifies the codec of its value
+/// - or none does and the enum is only meant to be used as a codec
+fn split_in_parts(variants: &[Variant]) -> syn::Result<bool> {
+    let (first, others) = variants.split_first().expect("the enum has variants");
+    for variant in others {
+        let (this, other) = match (&first.value, &variant.value) {
+            (Some(_), None) => ("has no value", "has one"),
+            (None, Some(_)) => ("has a value", "has none"),
+            _ => continue,
+        };
+        return Err(syn::Error::new_spanned(
+            variant.ident,
+            format!(
+                "this variant {this}, but `{}` {other}: give every variant \
+                 `#[fiole(value = ...)]` to split the enum in parts, \
+                 or none of them to only derive a codec",
+                first.ident
+            ),
+        ));
+    }
+    Ok(first.value.is_some())
 }
 
 /// Generates all the requires bounds of `Encode` and `Decode`.
