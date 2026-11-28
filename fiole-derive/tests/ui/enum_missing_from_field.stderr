@@ -1,0 +1,22 @@
+error[E0277]: the trait bound `KeyError: From<TextDecodeError<ParseIntError>>` is not satisfied
+  --> tests/ui/enum_missing_from_field.rs:33:26
+   |
+33 |     User(#[fiole(codec = Text<u32>)] u32) = 1,
+   |                          ^^^^^^^^^ unsatisfied trait bound
+   |
+help: the trait `From<TextDecodeError<ParseIntError>>` is not implemented for `KeyError`
+  --> tests/ui/enum_missing_from_field.rs:7:1
+   |
+ 7 | enum KeyError {}
+   | ^^^^^^^^^^^^^
+help: `KeyError` implements trait `From<T>`
+  --> tests/ui/enum_missing_from_field.rs:9:1
+   |
+ 9 | impl From<Infallible> for KeyError {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `From<Infallible>`
+...
+15 | impl From<VarUintDecodeError> for KeyError {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `From<VarUintDecodeError>`
+...
+21 | impl From<UnknownTagError> for KeyError {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `From<UnknownTagError>`

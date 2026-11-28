@@ -1,0 +1,19 @@
+error[E0277]: the trait bound `KeyError: From<UnknownTagError>` is not satisfied
+  --> tests/ui/enum_missing_from_unknown_tag.rs:23:17
+   |
+23 | #[fiole(error = KeyError)]
+   |                 ^^^^^^^^ unsatisfied trait bound
+   |
+help: the trait `From<UnknownTagError>` is not implemented for `KeyError`
+  --> tests/ui/enum_missing_from_unknown_tag.rs:7:1
+   |
+ 7 | enum KeyError {}
+   | ^^^^^^^^^^^^^
+help: `KeyError` implements trait `From<T>`
+  --> tests/ui/enum_missing_from_unknown_tag.rs:9:1
+   |
+ 9 | impl From<Infallible> for KeyError {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `From<Infallible>`
+...
+15 | impl From<VarUintDecodeError> for KeyError {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `From<VarUintDecodeError>`

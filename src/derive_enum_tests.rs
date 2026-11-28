@@ -13,8 +13,8 @@ use byteview::StrView;
 use crate::Fiole;
 use crate::codec::{
     Decode, DecodingVec, Encode, EnumError2, EnumError3, EnumError4, OrderedI32, OrderedU32,
-    SelfDelimiting, Str, Terminated, Text, TextDecodeError, TupleError2, U8, U16, VarU64,
-    VarUintDecodeError, check_order_preserving, check_round_trip, check_self_delimiting,
+    SelfDelimiting, Str, Terminated, Text, TextDecodeError, TupleError2, U8, U16, UnknownTagError,
+    VarU64, VarUintDecodeError, check_order_preserving, check_round_trip, check_self_delimiting,
 };
 
 /// The bytes of `item` as `C` writes them.
@@ -324,4 +324,112 @@ fn an_enum_is_self_delimiting_only_when_the_enums_it_contains_are() {
     arbtest::arbtest(check_round_trip::<Bad, Bad>);
     arbtest::arbtest(check_order_preserving::<Nested, Nested>);
     arbtest::arbtest(check_order_preserving::<Bad, Bad>);
+}
+
+/// The error of the user, built from the errors it replaces.
+#[derive(Debug, PartialEq)]
+enum KeyError {
+    Tag,
+    UnknownTag(Box<[u8]>),
+    Field,
+}
+
+impl From<Infallible> for KeyError {
+    fn from(never: Infallible) -> Self {
+        match never {}
+    }
+}
+
+impl From<VarUintDecodeError> for KeyError {
+    fn from(_: VarUintDecodeError) -> Self {
+        KeyError::Tag
+    }
+}
+
+impl From<UnknownTagError> for KeyError {
+    fn from(UnknownTagError(tag): UnknownTagError) -> Self {
+        KeyError::UnknownTag(tag)
+    }
+}
+
+impl From<std::io::Error> for KeyError {
+    fn from(_: std::io::Error) -> Self {
+        KeyError::Field
+    }
+}
+
+#[derive(Debug, PartialEq, Fiole)]
+#[fiole(error = KeyError)]
+#[repr(u8)]
+enum Checked {
+    Version = 0,
+    User(#[fiole(codec = OrderedU32)] u32) = 1,
+}
+
+#[test]
+fn the_error_of_an_enum_can_be_the_users() {
+    assert_errors::<Checked, KeyError, KeyError>();
+    assert_eq!(
+        decoded::<Checked>(&encoded::<Checked>(&Checked::User(7))),
+        Checked::User(7)
+    );
+    let error = Checked::decode(&mut DecodingVec::new(b"")).unwrap_err();
+    assert_eq!(error, KeyError::Tag);
+    let error = Checked::decode(&mut DecodingVec::new(b"\x02")).unwrap_err();
+    assert_eq!(error, KeyError::UnknownTag(Box::new(*b"\x02")));
+    let error = Checked::decode(&mut DecodingVec::new(b"\x01\x00")).unwrap_err();
+    assert_eq!(error, KeyError::Field);
+}
+
+#[test]
+fn the_unknown_tag_error_shows_its_bytes() {
+    let error = UnknownTagError(Box::new(*b"kefir\0"));
+    assert_eq!(error.to_string(), r#"no variant has the tag b"kefir\x00""#);
+}
+
+/// More variants than the largest `EnumErrorN`: only with the error of the user.
+#[derive(Debug, Clone, Copy, PartialEq, Fiole)]
+#[fiole(error = KeyError)]
+enum Many {
+    V0 = 0,
+    V1 = 1,
+    V2 = 2,
+    V3 = 3,
+    V4 = 4,
+    V5 = 5,
+    V6 = 6,
+    V7 = 7,
+    V8 = 8,
+    V9 = 9,
+    V10 = 10,
+    V11 = 11,
+    V12 = 12,
+    V13 = 13,
+    V14 = 14,
+    V15 = 15,
+    V16 = 16,
+    V17 = 17,
+    V18 = 18,
+    V19 = 19,
+    V20 = 20,
+    V21 = 21,
+    V22 = 22,
+    V23 = 23,
+    V24 = 24,
+    V25 = 25,
+    V26 = 26,
+    V27 = 27,
+    V28 = 28,
+    V29 = 29,
+    V30 = 30,
+    V31 = 31,
+    V32 = 32,
+}
+
+#[test]
+fn an_enum_with_its_error_can_have_more_than_32_variants() {
+    assert_eq!(encoded::<Many>(&Many::V32), b"\x20");
+    assert_eq!(decoded::<Many>(b"\x20"), Many::V32);
+    let error = Many::decode(&mut DecodingVec::new(b"\x21")).unwrap_err();
+    assert_eq!(error, KeyError::UnknownTag(Box::new(*b"\x21")));
 }

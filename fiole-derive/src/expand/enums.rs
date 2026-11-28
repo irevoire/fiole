@@ -96,13 +96,6 @@ pub fn codec(input: &DeriveInput, data: &DataEnum) -> syn::Result<TokenStream> {
             fields,
         });
     }
-    if let Some(error) = error {
-        return Err(syn::Error::new_spanned(
-            error,
-            "TODO(commit 6): `error` is not supported on an enum for now",
-        ));
-    }
-
     let enum_ident = &input.ident;
     let (impl_generics, ty_generics, where_clause) = input.generics.split_for_impl();
     let existing = || {
@@ -118,9 +111,10 @@ pub fn codec(input: &DeriveInput, data: &DataEnum) -> syn::Result<TokenStream> {
     let tag_bound = tag_span.respan(quote!(#tag: ::fiole::codec::SelfDelimiting));
     let tag_encode = tag_span.respan(quote!(#tag: ::fiole::codec::Encode));
     let tag_decode = tag_span.respan(quote!(#tag: ::fiole::codec::Decode));
-    let encode = encode(&variants, &tag, enum_ident);
-    let decode = decode(&variants, &tag, enum_ident);
-    let (encode_bounds, decode_bounds) = bounds(&variants);
+    let error = error.as_ref();
+    let encode = encode(&variants, &tag, error, enum_ident);
+    let decode = decode(&variants, &tag, error, enum_ident);
+    let (encode_bounds, decode_bounds) = bounds(&variants, &tag, error);
     // Until rust stabilise the `auto_trait` feature we have to confuse it
     // with higher-ranked types `for<'_>` so it let us implements `SelfDelimiting`
     // only if all the fields of all the variants of the enum implements it.
@@ -158,11 +152,29 @@ pub fn codec(input: &DeriveInput, data: &DataEnum) -> syn::Result<TokenStream> {
 
 /// Generates all the requires bounds of `Encode` and `Decode`.
 /// Every fields must implements `Encode` and `Decode`.
+/// If the user specified a custom error type, we must also make sure they can
+/// convert from their codec error types to their custom type.
 /// And every fields except the last must implement `SelfDelimiting`.
 /// That applies to all variants.
-fn bounds(variants: &[Variant]) -> (Vec<TokenStream>, Vec<TokenStream>) {
+fn bounds(
+    variants: &[Variant],
+    tag: &Type,
+    error: Option<&Type>,
+) -> (Vec<TokenStream>, Vec<TokenStream>) {
     let mut encode = Vec::new();
     let mut decode = Vec::new();
+    if let Some(error) = error {
+        let tag_span = WholeSpan::of(tag);
+        encode.push(tag_span.respan(quote!(
+            #error: ::core::convert::From<<#tag as ::fiole::codec::Encode>::Error>
+        )));
+        decode.push(tag_span.respan(quote!(
+            #error: ::core::convert::From<<#tag as ::fiole::codec::Decode>::Error>
+        )));
+        decode.push(WholeSpan::of(error).respan(quote!(
+            #error: ::core::convert::From<::fiole::codec::UnknownTagError>
+        )));
+    }
     for Variant { fields, .. } in variants {
         let last = fields.len().saturating_sub(1);
         for (
@@ -180,6 +192,14 @@ fn bounds(variants: &[Variant]) -> (Vec<TokenStream>, Vec<TokenStream>) {
                 encode.push(span.respan(quote!( #codec: ::fiole::codec::SelfDelimiting)));
                 decode.push(span.respan(quote!( #codec: ::fiole::codec::SelfDelimiting)));
             }
+            if let Some(error) = error {
+                encode.push(span.respan(quote!(
+                    #error: ::core::convert::From<<#codec as ::fiole::codec::Encode>::Error>
+                )));
+                decode.push(span.respan(quote!(
+                    #error: ::core::convert::From<<#codec as ::fiole::codec::Decode>::Error>
+                )));
+            }
         }
     }
     (encode, decode)
@@ -190,7 +210,16 @@ fn bounds(variants: &[Variant]) -> (Vec<TokenStream>, Vec<TokenStream>) {
 /// followed by the error of each variant. The error of a variant is
 /// `Infallible` without fields, the error of its codec with one field, and
 /// the `TupleErrorN` of the errors of its codecs when there is several fields.
-fn error_type(variants: &[Variant], tag: &Type, of: &TokenStream) -> TokenStream {
+/// If the user specified their own error type we just return it as-is.
+fn error_type(
+    variants: &[Variant],
+    tag: &Type,
+    error: Option<&Type>,
+    of: &TokenStream,
+) -> TokenStream {
+    if let Some(error) = error {
+        return quote!(#error);
+    }
     let enum_error = format_ident!("EnumError{}", variants.len());
     let payloads = variants
         .iter()
@@ -210,7 +239,17 @@ fn error_type(variants: &[Variant], tag: &Type, of: &TokenStream) -> TokenStream
 
 /// Generates the code that `.map_err` on the inner codec to wraps their error type
 /// into our `EnumErrorN` type and on the right variant.
-fn wraps(fields: &[Field], position: usize, variants: usize) -> Vec<TokenStream> {
+/// If the user specified their own error type, `?` should converts the errors automatically.
+fn wraps(
+    fields: &[Field],
+    position: usize,
+    variants: usize,
+    error: Option<&Type>,
+) -> Vec<TokenStream> {
+    if error.is_some() {
+        // we still have to return a `Vec` containing as many elements as the `fields`.
+        return fields.iter().map(|_| quote!()).collect();
+    }
     let enum_error = format_ident!("EnumError{variants}");
     let variant = format_ident!("V{}", position + 1);
     if let [_] = fields {
@@ -229,9 +268,23 @@ fn wraps(fields: &[Field], position: usize, variants: usize) -> Vec<TokenStream>
         .collect()
 }
 
-fn encode(variants: &[Variant], tag: &Type, enum_ident: &Ident) -> TokenStream {
-    let error = error_type(variants, tag, &quote!(::fiole::codec::Encode));
+/// How the error of the tag becomes the error of the enum.
+fn wrap_tag(variants: &[Variant], error: Option<&Type>) -> TokenStream {
+    if error.is_some() {
+        return quote!();
+    }
     let enum_error = format_ident!("EnumError{}", variants.len());
+    quote!(.map_err(::fiole::codec::#enum_error::Tag))
+}
+
+fn encode(
+    variants: &[Variant],
+    tag: &Type,
+    error: Option<&Type>,
+    enum_ident: &Ident,
+) -> TokenStream {
+    let error_ty = error_type(variants, tag, error, &quote!(::fiole::codec::Encode));
+    let wrap_tag = wrap_tag(variants, error);
     let arms =
         variants.iter().enumerate().map(|(position, variant)| {
             let Variant {
@@ -244,7 +297,7 @@ fn encode(variants: &[Variant], tag: &Type, enum_ident: &Ident) -> TokenStream {
             let encodes = fields
             .iter()
             .zip(vars(fields))
-            .zip(wraps(fields, position, variants.len()))
+            .zip(wraps(fields, position, variants.len(), error))
             .map(|((Field { ty, codec, span, .. }, var), wrap)| {
                 // With the span of the field, for an error in it to be the same as
                 // the one of its bound, and shown once
@@ -259,8 +312,7 @@ fn encode(variants: &[Variant], tag: &Type, enum_ident: &Ident) -> TokenStream {
             quote! {
                 #pattern => {
                     #value
-                    let into = <#tag as ::fiole::codec::Encode>::encode(into, tag)
-                        .map_err(::fiole::codec::#enum_error::Tag)?;
+                    let into = <#tag as ::fiole::codec::Encode>::encode(into, tag) #wrap_tag?;
                     #(#encodes)*
                     ::core::result::Result::Ok(into)
                 }
@@ -268,7 +320,7 @@ fn encode(variants: &[Variant], tag: &Type, enum_ident: &Ident) -> TokenStream {
         });
     quote! {
         type Item = Self;
-        type Error = #error;
+        type Error = #error_ty;
 
         fn encode(
             into: ::fiole::codec::EncodingVec<::fiole::codec::Fresh>,
@@ -281,9 +333,24 @@ fn encode(variants: &[Variant], tag: &Type, enum_ident: &Ident) -> TokenStream {
     }
 }
 
-fn decode(variants: &[Variant], tag: &Type, enum_ident: &Ident) -> TokenStream {
-    let error = error_type(variants, tag, &quote!(::fiole::codec::Decode));
-    let enum_error = format_ident!("EnumError{}", variants.len());
+fn decode(
+    variants: &[Variant],
+    tag: &Type,
+    error: Option<&Type>,
+    enum_ident: &Ident,
+) -> TokenStream {
+    let error_ty = error_type(variants, tag, error, &quote!(::fiole::codec::Decode));
+    let wrap_tag = wrap_tag(variants, error);
+    let unknown_tag = quote!(::fiole::derive_support::unknown_tag(bytes, remaining));
+    let unknown_tag = match error {
+        Some(_) => quote! {
+            ::core::convert::From::from(::fiole::codec::UnknownTagError(#unknown_tag))
+        },
+        None => {
+            let enum_error = format_ident!("EnumError{}", variants.len());
+            quote!(::fiole::codec::#enum_error::UnknownTag(#unknown_tag))
+        }
+    };
     let checks = variants.iter().enumerate().map(|(position, variant)| {
         let Variant {
             tag: value, fields, ..
@@ -292,7 +359,7 @@ fn decode(variants: &[Variant], tag: &Type, enum_ident: &Ident) -> TokenStream {
         let decodes = fields
             .iter()
             .zip(vars(fields))
-            .zip(wraps(fields, position, variants.len()))
+            .zip(wraps(fields, position, variants.len(), error))
             .map(
                 |(
                     (
@@ -325,18 +392,15 @@ fn decode(variants: &[Variant], tag: &Type, enum_ident: &Ident) -> TokenStream {
     });
     quote! {
         type Item = Self;
-        type Error = #error;
+        type Error = #error_ty;
 
         fn decode(
             bytes: &mut ::fiole::codec::DecodingVec,
         ) -> ::core::result::Result<Self::Item, Self::Error> {
             let remaining = bytes.remaining();
-            let tag = <#tag as ::fiole::codec::Decode>::decode(bytes)
-                .map_err(::fiole::codec::#enum_error::Tag)?;
+            let tag = <#tag as ::fiole::codec::Decode>::decode(bytes) #wrap_tag?;
             #(#checks)*
-            ::core::result::Result::Err(::fiole::codec::#enum_error::UnknownTag(
-                ::fiole::derive_support::unknown_tag(bytes, remaining),
-            ))
+            ::core::result::Result::Err(#unknown_tag)
         }
     }
 }

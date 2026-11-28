@@ -44,9 +44,7 @@ macro_rules! enum_error_impl {
                 #[allow(nonstandard_style)]
                 match self {
                     Self::Tag(error) => error.fmt(f),
-                    Self::UnknownTag(tag) => {
-                        write!(f, "no variant has the tag b\"{}\"", tag.escape_ascii())
-                    }
+                    Self::UnknownTag(tag) => fmt_unknown_tag(tag, f),
                     $(Self::$V($V) => $V.fmt(f)),+
                 }
             }
@@ -74,6 +72,28 @@ use seq_macro::seq;
 seq!(N in 1..=32 {
     enum_error_impl!(N);
 });
+
+/// An unknown tag.
+///
+/// Typical reason you'll encounter this error are:
+/// - You updated your enum in the code but the data on disk still works with
+///   the previous version of the code
+/// - There is a conflict between multiple keyspaces and two codecs ends up
+///   generating the same kind of prefixes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnknownTagError(pub Box<[u8]>);
+
+impl fmt::Display for UnknownTagError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        fmt_unknown_tag(&self.0, f)
+    }
+}
+
+fn fmt_unknown_tag(tag: &[u8], f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    write!(f, "no variant has the tag b\"{}\"", tag.escape_ascii())
+}
+
+impl std::error::Error for UnknownTagError {}
 
 #[cfg(test)]
 mod test {
