@@ -10,8 +10,8 @@ use std::{
 };
 
 use crate::{
-    codec::{Decode, Encode, EncodingVec, Split},
     Error, Guard, Iter, KeyRange, Part, Parts, Rtxn, SplitInParts, Wtxn,
+    codec::{Decode, Encode, EncodingVec, Split},
 };
 
 /// Marks a [`Keyspace`] whose prefix is known to be empty: the one returned by
@@ -938,8 +938,8 @@ mod test {
 
     use super::successor;
     use crate::{
-        codec::{Bytes, Str, Terminated, Unit, U32, U8},
         Database, Keyspace, KeyspaceCreateOptions, Part, Parts, Root, SplitInParts,
+        codec::{Bytes, Str, Terminated, U8, U32, Unit},
     };
 
     fn setup() -> (tempfile::TempDir, Database, Keyspace<U8, Str, Root>) {

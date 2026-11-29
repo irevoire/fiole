@@ -9,7 +9,7 @@ use proc_macro2::TokenStream;
 use quote::{ToTokens, format_ident, quote};
 use syn::{DataEnum, DeriveInput, Expr, Ident, LitStr, Type};
 
-use super::{Field, WholeSpan, MAX_FIELDS};
+use super::{Field, MAX_FIELDS, WholeSpan};
 use crate::attrs::{self, EnumContainer, RenameAll, VariantAttrs};
 
 /// The most variants an enum can have without its own error.

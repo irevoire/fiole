@@ -108,7 +108,7 @@ impl<C: Encode<Item = str> + Decode<Item: Borrow<str>> + ?Sized> NameTag for C {
 #[cfg(test)]
 mod test {
     use super::assert_part_value;
-    use crate::codec::{DecodeIgnore, LazyDecode, OrderedU32, Str, Unit, U8};
+    use crate::codec::{DecodeIgnore, LazyDecode, OrderedU32, Str, U8, Unit};
     use crate::{Parts, SplitInParts};
 
     enum Queue {}
