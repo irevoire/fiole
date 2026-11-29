@@ -1,0 +1,11 @@
+error: `rename` takes the name as a string, like `rename = "failed_tasks"`
+ --> tests/ui/enum_rename_not_a_string.rs:6:22
+  |
+6 |     #[fiole(rename = version)]
+  |                      ^^^^^^^
+
+error: `rename` can't be used twice
+  --> tests/ui/enum_rename_not_a_string.rs:13:27
+   |
+13 |     #[fiole(rename = "a", rename = "b")]
+   |                           ^^^^^^

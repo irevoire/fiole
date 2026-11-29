@@ -4,7 +4,7 @@
 
 use byteorder::BigEndian;
 
-use crate::codec::{OrderedI64, OrderedU32, Str, Text, U8, U16, Unit};
+use crate::codec::{OrderedI64, OrderedU32, Str, Terminated, Text, U8, U16, Unit};
 use crate::{Database, Fiole, Keyspace, KeyspaceCreateOptions, Part, Parts, Root};
 
 /// The key of a task.
@@ -54,21 +54,23 @@ enum Dog {
 }
 
 /// The parts of the task queue.
+/// They're tagged by name, to read well in a raw dump.
 #[derive(Debug, Clone, PartialEq, Eq, Fiole)]
-#[repr(u8)]
+#[fiole(rename_all = "snake_case", tag = Terminated<Str>)]
 enum Queue {
-    /// The version of the queue. It's a single row.
+    /// The version of the queue. It's a single row, tagged "version\0".
     #[fiole(value = Text<u32>)]
-    Version = 0,
-    /// The tasks waiting to run.
+    Version,
+    /// The tasks waiting to run, tagged "enqueued\0".
     #[fiole(value = Str)]
-    Enqueued(#[fiole(codec = TaskId)] TaskId) = 1,
+    Enqueued(#[fiole(codec = TaskId)] TaskId),
     /// The tasks that failed, by when they failed.
-    #[fiole(value = Str)]
+    /// They're tagged "failed_tasks\0".
+    #[fiole(value = Str, rename = "failed_tasks")]
     Failed(
         #[fiole(codec = OrderedI64)] i64,
         #[fiole(codec = TaskId)] TaskId,
-    ) = 2,
+    ),
 }
 
 /// An enum that's only a codec.
@@ -131,11 +133,10 @@ fn parts_write_their_keys_after_their_tags() {
     assert_eq!(
         raw_keys,
         [
-            &[0x00, 0x00][..],
-            &[0x00, 0x01, 0x00, 0x00, 0x00, 0x2a],
-            &[
-                0x00, 0x02, 0x80, 0, 0, 0, 0, 0, 0x06, 0xa4, 0x00, 0x00, 0x00, 0x07
-            ],
+            // The names of the parts of `Queue` sort alphabetically
+            &b"\x00enqueued\0\x00\x00\x00\x2a"[..],
+            b"\x00failed_tasks\0\x80\0\0\0\0\0\x06\xa4\x00\x00\x00\x07",
+            b"\x00version\0",
             &[0x01, 0x00, 0x00, 0x00, 0x01],
             &[0x02, 0x80, 0, 0, 0, 0, 0, 0x07, 0x08, 0x02],
             &[0x03, 0x00, 0x01],
@@ -174,8 +175,8 @@ fn the_root_decodes_every_key_into_the_enum() {
     assert_eq!(
         keys,
         [
-            Main::Queue(Queue::Version),
             Main::Queue(Queue::Failed(1700, TaskId { id: 7 })),
+            Main::Queue(Queue::Version),
             Main::Meals { at: 1800, bowl: 2 },
             Main::Events(Event::BellyShaved),
         ]

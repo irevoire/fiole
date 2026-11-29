@@ -1,0 +1,11 @@
+error: unknown case "Title Case". `rename_all` takes "lowercase", "UPPERCASE", "PascalCase", "camelCase", "snake_case", "SCREAMING_SNAKE_CASE", "kebab-case" or "SCREAMING-KEBAB-CASE"
+ --> tests/ui/enum_rename_all_unknown_case.rs:4:22
+  |
+4 | #[fiole(rename_all = "Title Case", tag = fiole::codec::Terminated<fiole::codec::Str>)]
+  |                      ^^^^^^^^^^^^
+
+error: `rename_all` takes the case as a string, like `rename_all = "snake_case"`
+  --> tests/ui/enum_rename_all_unknown_case.rs:10:22
+   |
+10 | #[fiole(rename_all = snake_case, tag = fiole::codec::Terminated<fiole::codec::Str>)]
+   |                      ^^^^^^^^^^

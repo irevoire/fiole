@@ -13,8 +13,9 @@ use byteview::StrView;
 use crate::Fiole;
 use crate::codec::{
     Decode, DecodingVec, Encode, EnumError2, EnumError3, EnumError4, OrderedI32, OrderedU32,
-    SelfDelimiting, Str, Terminated, Text, TextDecodeError, TupleError2, U8, U16, UnknownTagError,
-    VarU64, VarUintDecodeError, check_order_preserving, check_round_trip, check_self_delimiting,
+    SelfDelimiting, SizedCodec, Str, Terminated, Text, TextDecodeError, TupleError2, U8, U16,
+    UnknownTagError, VarU64, VarUintDecodeError, check_order_preserving, check_round_trip,
+    check_self_delimiting,
 };
 
 /// The bytes of `item` as `C` writes them.
@@ -432,4 +433,147 @@ fn an_enum_with_its_error_can_have_more_than_32_variants() {
     assert_eq!(decoded::<Many>(b"\x20"), Many::V32);
     let error = Many::decode(&mut DecodingVec::new(b"\x21")).unwrap_err();
     assert_eq!(error, KeyError::UnknownTag(Box::new(*b"\x21")));
+}
+
+/// What Kefir did, tagged by name.
+/// The variants are declared in the order of their names.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Arbitrary, Fiole)]
+#[fiole(rename_all = "snake_case", tag = Terminated<Str>)]
+enum Named {
+    Ate(#[fiole(codec = OrderedU32)] u32),
+    BellyShaved,
+    #[fiole(rename = "drool")]
+    Drooled {
+        #[fiole(codec = U8)]
+        puddles: u8,
+    },
+}
+
+/// The same enum, with the length of each name before it.
+#[derive(Debug, Clone, PartialEq, Eq, Arbitrary, Fiole)]
+#[fiole(rename_all = "snake_case", tag = SizedCodec<Str>)]
+enum LengthNamed {
+    Ate(#[fiole(codec = OrderedU32)] u32),
+    BellyShaved,
+}
+
+#[test]
+fn a_variant_is_written_as_its_name() {
+    assert_eq!(encoded::<Named>(&Named::Ate(3)), b"ate\0\0\0\0\x03");
+    assert_eq!(encoded::<Named>(&Named::BellyShaved), b"belly_shaved\0");
+    assert_eq!(
+        encoded::<Named>(&Named::Drooled { puddles: 2 }),
+        b"drool\0\x02"
+    );
+    assert_eq!(
+        encoded::<LengthNamed>(&LengthNamed::BellyShaved),
+        encoded::<SizedCodec<Str>>("belly_shaved")
+    );
+    for named in [
+        Named::Ate(3),
+        Named::BellyShaved,
+        Named::Drooled { puddles: 2 },
+    ] {
+        assert_eq!(decoded::<Named>(&encoded::<Named>(&named)), named);
+    }
+}
+
+#[test]
+fn an_unknown_name_is_an_error_with_its_bytes() {
+    let mut bytes = DecodingVec::new(b"slept\0 the rest");
+    let error = Named::decode(&mut bytes).unwrap_err();
+    assert!(matches!(&error, EnumError3::UnknownTag(tag) if **tag == *b"slept\0"));
+}
+
+#[test]
+fn enums_tagged_by_name_survive_a_round_trip() {
+    arbtest::arbtest(check_self_delimiting::<Named, Named>);
+    arbtest::arbtest(check_self_delimiting::<LengthNamed, LengthNamed>);
+}
+
+#[test]
+fn enums_tagged_by_terminated_names_sort_like_their_names() {
+    arbtest::arbtest(check_order_preserving::<Named, Named>);
+}
+
+/// An enum tagged by name with the case `$case`.
+/// It gives the name of each of its variants.
+macro_rules! names {
+    ($case:literal) => {{
+        #[derive(Fiole)]
+        #[fiole(rename_all = $case, tag = Terminated<Str>)]
+        #[allow(clippy::upper_case_acronyms)]
+        enum Names {
+            BellyShaved,
+            HTTPServer,
+            UserId,
+            Version2,
+        }
+        [
+            Names::BellyShaved,
+            Names::HTTPServer,
+            Names::UserId,
+            Names::Version2,
+        ]
+        .map(|name| String::from_utf8(encoded::<Names>(&name)).unwrap())
+    }};
+}
+
+#[test]
+fn rename_all_takes_the_cases_of_serde() {
+    // convert_case gives these names. It differs from serde in two ways.
+    // PascalCase rewrites acronyms, so `HTTPServer` is "HttpServer".
+    // A digit starts a word, so `Version2` is "version_2" in snake_case.
+    assert_eq!(
+        names!("lowercase"),
+        ["bellyshaved\0", "httpserver\0", "userid\0", "version2\0"]
+    );
+    assert_eq!(
+        names!("UPPERCASE"),
+        ["BELLYSHAVED\0", "HTTPSERVER\0", "USERID\0", "VERSION2\0"]
+    );
+    assert_eq!(
+        names!("PascalCase"),
+        ["BellyShaved\0", "HttpServer\0", "UserId\0", "Version2\0"]
+    );
+    assert_eq!(
+        names!("camelCase"),
+        ["bellyShaved\0", "httpServer\0", "userId\0", "version2\0"]
+    );
+    assert_eq!(
+        names!("snake_case"),
+        [
+            "belly_shaved\0",
+            "http_server\0",
+            "user_id\0",
+            "version_2\0"
+        ]
+    );
+    assert_eq!(
+        names!("SCREAMING_SNAKE_CASE"),
+        [
+            "BELLY_SHAVED\0",
+            "HTTP_SERVER\0",
+            "USER_ID\0",
+            "VERSION_2\0"
+        ]
+    );
+    assert_eq!(
+        names!("kebab-case"),
+        [
+            "belly-shaved\0",
+            "http-server\0",
+            "user-id\0",
+            "version-2\0"
+        ]
+    );
+    assert_eq!(
+        names!("SCREAMING-KEBAB-CASE"),
+        [
+            "BELLY-SHAVED\0",
+            "HTTP-SERVER\0",
+            "USER-ID\0",
+            "VERSION-2\0"
+        ]
+    );
 }

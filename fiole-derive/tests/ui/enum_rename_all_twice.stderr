@@ -1,0 +1,5 @@
+error: `rename_all` can't be used twice
+ --> tests/ui/enum_rename_all_twice.rs:4:36
+  |
+4 | #[fiole(rename_all = "snake_case", rename_all = "camelCase")]
+  |                                    ^^^^^^^^^^

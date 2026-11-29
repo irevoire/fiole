@@ -1,0 +1,5 @@
+error: `rename` gives the name of a variant tagged by name. This enum is tagged by discriminant. Adds `rename_all` to the enum, or remove this `rename` entirely
+ --> tests/ui/enum_rename_without_rename_all.rs:5:22
+  |
+5 |     #[fiole(rename = "version")]
+  |                      ^^^^^^^^^

@@ -1,0 +1,5 @@
+error: `rename` can only be given on a variant. The enum takes `rename_all` instead
+ --> tests/ui/enum_rename_on_the_enum.rs:4:9
+  |
+4 | #[fiole(rename = "queue")]
+  |         ^^^^^^

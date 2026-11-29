@@ -1,0 +1,5 @@
+error: an enum tagged by name must specify how its names are written. For example you can add `tag = Terminated<Str>` to write each name followed by `\0`. Or you could add `tag = SizedCodec<Str>` to write the length of each name before it instead
+ --> tests/ui/enum_rename_all_without_tag.rs:4:9
+  |
+4 | #[fiole(rename_all = "snake_case")]
+  |         ^^^^^^^^^^

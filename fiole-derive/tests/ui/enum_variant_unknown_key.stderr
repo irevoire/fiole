@@ -1,4 +1,4 @@
-error: TODO(commit 12, `rename`): unknown key: a variant only takes `value`
+error: unknown key. A variant takes `value` and `rename`
  --> tests/ui/enum_variant_unknown_key.rs:5:13
   |
 5 |     #[fiole(parts)]

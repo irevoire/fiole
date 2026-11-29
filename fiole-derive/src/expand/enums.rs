@@ -2,12 +2,15 @@
 
 mod parts;
 
+use std::collections::HashMap;
+
+use convert_case::Casing;
 use proc_macro2::TokenStream;
-use quote::{format_ident, quote};
-use syn::{DataEnum, DeriveInput, Expr, Ident, Type};
+use quote::{ToTokens, format_ident, quote};
+use syn::{DataEnum, DeriveInput, Expr, Ident, LitStr, Type};
 
 use super::{Field, WholeSpan, MAX_FIELDS};
-use crate::attrs::{self, EnumContainer};
+use crate::attrs::{self, EnumContainer, RenameAll, VariantAttrs};
 
 /// The most variants an enum can have without its own error.
 /// Afterward the user must specify their own custom error type.
@@ -16,12 +19,53 @@ const MAX_VARIANTS: usize = 32;
 /// A variant of the enum, the tag it's written with, then its fields.
 struct Variant<'a> {
     ident: &'a Ident,
-    /// Its discriminant, which is the value of its tag.
-    tag: &'a Expr,
+    /// What its tag is.
+    tag: Tag<'a>,
     fields: Vec<Field>,
     /// The codec of the values of its part.
     /// It's `None` when the enum is only a codec.
     value: Option<Type>,
+}
+
+/// The tag of a variant. The tag codec writes it before the fields.
+enum Tag<'a> {
+    /// The variant is tagged by its discriminant.
+    Discriminant(&'a Expr),
+    /// The variant is tagged by its name.
+    /// The span is the one of its `rename`, or of the variant.
+    Name(LitStr),
+}
+
+impl Tag<'_> {
+    /// Returns the tag we should use but give it the right span in case it causes
+    /// an error.
+    fn item(&self) -> TokenStream {
+        let item = match self {
+            Tag::Discriminant(discriminant) => quote!(&(#discriminant)),
+            Tag::Name(name) => quote!(#name),
+        };
+        WholeSpan::of(self).respan(item)
+    }
+
+    /// Generate a check to see whether a `tag`, matches our.
+    fn matches(&self) -> TokenStream {
+        let matches = match self {
+            Tag::Discriminant(discriminant) => quote!(tag == (#discriminant)),
+            Tag::Name(name) => {
+                quote!(::core::borrow::Borrow::<str>::borrow(&tag) == #name)
+            }
+        };
+        WholeSpan::of(self).respan(matches)
+    }
+}
+
+impl ToTokens for Tag<'_> {
+    fn to_tokens(&self, tokens: &mut TokenStream) {
+        match self {
+            Tag::Discriminant(discriminant) => discriminant.to_tokens(tokens),
+            Tag::Name(name) => name.to_tokens(tokens),
+        }
+    }
 }
 
 impl Variant<'_> {
@@ -50,7 +94,11 @@ fn vars(fields: &[Field]) -> Vec<Ident> {
 }
 
 pub fn codec(input: &DeriveInput, data: &DataEnum) -> syn::Result<TokenStream> {
-    let EnumContainer { tag, error } = attrs::enum_container(&input.attrs)?;
+    let EnumContainer {
+        tag,
+        error,
+        rename_all,
+    } = attrs::enum_container(&input.attrs)?;
     if data.variants.is_empty() {
         return Err(syn::Error::new_spanned(
             &input.ident,
@@ -67,18 +115,39 @@ pub fn codec(input: &DeriveInput, data: &DataEnum) -> syn::Result<TokenStream> {
             ),
         ));
     }
+    if let Some(RenameAll { span, .. }) = &rename_all
+        && tag.is_none()
+    {
+        return Err(syn::Error::new(
+            *span,
+            "an enum tagged by name must specify how its names are written. \
+             For example you can add `tag = Terminated<Str>` to write each name followed by `\\0`. \
+             Or you could add `tag = SizedCodec<Str>` to write the length of each name before it instead",
+        ));
+    }
     let mut variants = Vec::new();
+    // We're collecting the names of each variant, to check for collisions
+    let mut names = HashMap::new();
     for (position, variant) in data.variants.iter().enumerate() {
-        let value = attrs::variant(variant)?;
-        let Some((_, discriminant)) = &variant.discriminant else {
-            let ident = &variant.ident;
-            return Err(syn::Error::new_spanned(
-                ident,
-                format!(
-                    "TODO(commit 12, suggest `rename_all`): this variant has no discriminant, \
-                     give it one like so: `{ident} = {position}`"
-                ),
-            ));
+        let VariantAttrs { value, rename } = attrs::variant(variant)?;
+        let tag = match &rename_all {
+            None => discriminant(variant, rename.as_ref(), position)?,
+            Some(RenameAll { case, .. }) => {
+                let name = rename.unwrap_or_else(|| {
+                    let name = variant.ident.to_string().to_case(*case);
+                    LitStr::new(&name, variant.ident.span())
+                });
+                if let Some(first) = names.insert(name.value(), &variant.ident) {
+                    return Err(syn::Error::new_spanned(
+                        &name,
+                        format!(
+                            "the name \"{}\" is already the one of `{first}`",
+                            name.value()
+                        ),
+                    ));
+                }
+                Tag::Name(name)
+            }
         };
         if let Some(field) = variant.fields.iter().nth(MAX_FIELDS) {
             return Err(syn::Error::new_spanned(
@@ -97,7 +166,7 @@ pub fn codec(input: &DeriveInput, data: &DataEnum) -> syn::Result<TokenStream> {
             .collect::<syn::Result<_>>()?;
         variants.push(Variant {
             ident: &variant.ident,
-            tag: discriminant,
+            tag,
             fields,
             value,
         });
@@ -118,6 +187,10 @@ pub fn codec(input: &DeriveInput, data: &DataEnum) -> syn::Result<TokenStream> {
     let tag_bound = tag_span.respan(quote!(#tag: ::fiole::codec::SelfDelimiting));
     let tag_encode = tag_span.respan(quote!(#tag: ::fiole::codec::Encode));
     let tag_decode = tag_span.respan(quote!(#tag: ::fiole::codec::Decode));
+    // A tag codec that can't write names is reported once, on the tag.
+    let name_tag = rename_all
+        .as_ref()
+        .map(|_| tag_span.respan(quote!(#tag: ::fiole::derive_support::NameTag,)));
     let error = error.as_ref();
     let encode = encode(&variants, &tag, error, enum_ident);
     let decode = decode(&variants, &tag, error, enum_ident);
@@ -135,7 +208,13 @@ pub fn codec(input: &DeriveInput, data: &DataEnum) -> syn::Result<TokenStream> {
     let existing_decode = existing();
     let existing_self_delimiting = existing();
     let parts = if split_in_parts {
-        parts::parts(input, &variants, &tag, &[&tag_encode, &tag_bound])?
+        parts::parts(
+            input,
+            &variants,
+            &tag,
+            &[&tag_encode, &tag_bound],
+            name_tag.as_ref(),
+        )?
     } else {
         quote!()
     };
@@ -143,14 +222,14 @@ pub fn codec(input: &DeriveInput, data: &DataEnum) -> syn::Result<TokenStream> {
     Ok(quote! {
         #[automatically_derived]
         impl #impl_generics ::fiole::codec::Encode for #enum_ident #ty_generics
-        where #(#existing_encode,)* #tag_encode, #tag_bound, #(#encode_bounds,)*
+        where #(#existing_encode,)* #tag_encode, #tag_bound, #name_tag #(#encode_bounds,)*
         {
             #encode
         }
 
         #[automatically_derived]
         impl #impl_generics ::fiole::codec::Decode for #enum_ident #ty_generics
-        where #(#existing_decode,)* #tag_decode, #tag_bound, #(#decode_bounds,)*
+        where #(#existing_decode,)* #tag_decode, #tag_bound, #name_tag #(#decode_bounds,)*
         {
             #decode
         }
@@ -162,6 +241,36 @@ pub fn codec(input: &DeriveInput, data: &DataEnum) -> syn::Result<TokenStream> {
 
         #parts
     })
+}
+
+/// The tag of `variant` in an enum tagged by discriminant.
+/// It's its discriminant. A variant without one is refused, and so is `rename`.
+fn discriminant<'a>(
+    variant: &'a syn::Variant,
+    rename: Option<&LitStr>,
+    position: usize,
+) -> syn::Result<Tag<'a>> {
+    if let Some(rename) = rename {
+        return Err(syn::Error::new_spanned(
+            rename,
+            "`rename` gives the name of a variant tagged by name. \
+             This enum is tagged by discriminant. \
+             Adds `rename_all` to the enum, or remove this `rename` entirely",
+        ));
+    }
+    match &variant.discriminant {
+        Some((_, discriminant)) => Ok(Tag::Discriminant(discriminant)),
+        None => {
+            let ident = &variant.ident;
+            Err(syn::Error::new_spanned(
+                ident,
+                format!(
+                    "this variant has no discriminant. \
+                     Give it one like so `{ident} = {position}`."
+                ),
+            ))
+        }
+    }
 }
 
 /// Check whether the enum is split in parts:
@@ -328,9 +437,10 @@ fn encode(
             let Variant {
                 tag: value, fields, ..
             } = variant;
-            // The error should point to the user defined discriminant and not to our generated code
+            // All of it has the span of the tag, for errors to point at the tag only
+            let item = value.item();
             let value = WholeSpan::of(value).respan(quote!(
-                let tag: &<#tag as ::fiole::codec::Encode>::Item = &(#value);
+                let tag: &<#tag as ::fiole::codec::Encode>::Item = #item;
             ));
             let encodes = fields
             .iter()
@@ -393,7 +503,7 @@ fn decode(
         let Variant {
             tag: value, fields, ..
         } = variant;
-        let matches = WholeSpan::of(value).respan(quote!(tag == (#value)));
+        let matches = value.matches();
         let decodes = fields
             .iter()
             .zip(vars(fields))

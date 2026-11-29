@@ -1,7 +1,7 @@
 //! What the code of `#[derive(Fiole)]` relies on.
 //! It gives the errors about a field a message about that field, the
-//! error of an enum the bytes of its unknown tag, and checks the value of
-//! each part of an enum split in parts.
+//! error of an enum the bytes of its unknown tag, checks the value of
+//! each part of an enum split in parts, and the tag codec of an enum tagged by name.
 
 use std::borrow::Borrow;
 
@@ -98,6 +98,12 @@ impl<Last: SplitInParts + ?Sized> PartValue<Last> for Parts {}
 /// in a `const _` by the derive, for the error to point at the enum rather
 /// than at where the part is opened.
 pub const fn assert_part_value<Last: ?Sized, Value: PartValue<Last> + ?Sized>() {}
+
+/// Anything implementing this trait can be used to encode and decode the tags of an
+/// enum when using `rename_all`.
+pub trait NameTag: Encode<Item = str> + Decode<Item: Borrow<str>> {}
+
+impl<C: Encode<Item = str> + Decode<Item: Borrow<str>> + ?Sized> NameTag for C {}
 
 #[cfg(test)]
 mod test {

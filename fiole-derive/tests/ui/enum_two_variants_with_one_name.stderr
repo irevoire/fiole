@@ -1,0 +1,11 @@
+error: the name "foo" is already the one of `Foo`
+ --> tests/ui/enum_two_variants_with_one_name.rs:8:5
+  |
+8 |     FOO,
+  |     ^^^
+
+error: the name "failed_tasks" is already the one of `FailedTasks`
+  --> tests/ui/enum_two_variants_with_one_name.rs:15:22
+   |
+15 |     #[fiole(rename = "failed_tasks")]
+   |                      ^^^^^^^^^^^^^^

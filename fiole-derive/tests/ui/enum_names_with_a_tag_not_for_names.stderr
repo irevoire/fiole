@@ -1,0 +1,23 @@
+error[E0277]: the trait bound `u8: Borrow<str>` is not satisfied
+ --> tests/ui/enum_names_with_a_tag_not_for_names.rs:4:42
+  |
+4 | #[fiole(rename_all = "snake_case", tag = fiole::codec::U8)]
+  |                                          ^^^^^^^^^^^^^^^^ the trait `Borrow<str>` is not implemented for `u8`
+
+error[E0271]: type mismatch resolving `<U8 as Encode>::Item == str`
+ --> tests/ui/enum_names_with_a_tag_not_for_names.rs:4:42
+  |
+4 | #[fiole(rename_all = "snake_case", tag = fiole::codec::U8)]
+  |                                          ^^^^^^^^^^^^^^^^ expected `str`, found `u8`
+
+error[E0277]: the trait bound `u8: Borrow<str>` is not satisfied
+  --> tests/ui/enum_names_with_a_tag_not_for_names.rs:12:42
+   |
+12 | #[fiole(rename_all = "snake_case", tag = fiole::codec::U8)]
+   |                                          ^^^^^^^^^^^^^^^^ the trait `Borrow<str>` is not implemented for `u8`
+
+error[E0271]: type mismatch resolving `<U8 as Encode>::Item == str`
+  --> tests/ui/enum_names_with_a_tag_not_for_names.rs:12:42
+   |
+12 | #[fiole(rename_all = "snake_case", tag = fiole::codec::U8)]
+   |                                          ^^^^^^^^^^^^^^^^ expected `str`, found `u8`

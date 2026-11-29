@@ -17,6 +17,7 @@ pub fn parts(
     variants: &[Variant],
     tag: &Type,
     tag_bounds: &[&TokenStream],
+    name_tag: Option<&TokenStream>,
 ) -> syn::Result<TokenStream> {
     let enum_ident = &input.ident;
     let vis = &input.vis;
@@ -75,7 +76,7 @@ pub fn parts(
         }
 
         impl #impl_generics #enum_ident #ty_generics
-        where #(#existing_consts,)*
+        where #(#existing_consts,)* #name_tag
         {
             #(#consts)*
 
@@ -108,10 +109,9 @@ fn part(
         .as_ref()
         .expect("every variant of a split enum has a value");
     let doc = format!("The part of [`{enum_ident}::{}`].", variant.ident);
-    // With the span of the discriminant.
-    // A discriminant the tag codec can't write is then reported on it.
-    let tag = variant.tag;
-    let tag = WholeSpan::of(tag).respan(quote!(&(#tag)));
+    // It has the span of the tag.
+    // A tag the codec can't write is reported on it.
+    let tag = variant.tag.item();
     // Checks the value of the part.
     // It's only `Parts` when the last field is an enum split in parts.
     // The span of the value makes the error point at it.

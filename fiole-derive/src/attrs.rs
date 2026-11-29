@@ -1,13 +1,15 @@
 //! What the `#[fiole(...)]` attributes say:
 //! - On a stuct: `name` and `error`.
-//! - On an enum: `tag` and `error`.
-//! - On a variant: `value`.
+//! - On an enum: `tag`, `rename_all` and `error`.
+//! - On a variant: `value` and `rename`.
 //! - On the fields of both: `codec`.
 
+use convert_case::Case;
+use proc_macro2::Span;
 use syn::meta::ParseNestedMeta;
 use syn::parse::ParseStream;
 use syn::spanned::Spanned;
-use syn::{Attribute, Ident, Meta, Token, Type, Variant};
+use syn::{Attribute, Ident, LitStr, Meta, Token, Type, Variant};
 
 /// What `#[fiole(...)]` on the struct says.
 #[derive(Default)]
@@ -69,7 +71,29 @@ pub struct EnumContainer {
     /// the `EnumErrorN`. The specified type must implement `From` of all the
     /// generated error types.
     pub error: Option<Type>,
+    /// Tags the variants by name instead of by discriminant.
+    pub rename_all: Option<RenameAll>,
 }
+
+/// What `rename_all = "..."` on an enum says.
+pub struct RenameAll {
+    /// The case the names of the variants are converted to.
+    pub case: Case<'static>,
+    /// The span of the `rename_all` key, where errors point.
+    pub span: Span,
+}
+
+/// The cases `rename_all` accepts. Same as serde.
+const CASES: &[(&str, Case<'static>)] = &[
+    ("lowercase", Case::Flat),
+    ("UPPERCASE", Case::UpperFlat),
+    ("PascalCase", Case::Pascal),
+    ("camelCase", Case::Camel),
+    ("snake_case", Case::Snake),
+    ("SCREAMING_SNAKE_CASE", Case::Constant),
+    ("kebab-case", Case::Kebab),
+    ("SCREAMING-KEBAB-CASE", Case::Cobol),
+];
 
 pub fn enum_container(attrs: &[Attribute]) -> syn::Result<EnumContainer> {
     let mut container = EnumContainer::default();
@@ -97,18 +121,36 @@ pub fn enum_container(attrs: &[Attribute]) -> syn::Result<EnumContainer> {
                     value(&meta, "error", "error = MyError")?,
                     "`error` defines the error type of the codec, for example: `error = MyError`",
                 )?);
+            } else if meta.path.is_ident("rename_all") {
+                if container.rename_all.is_some() {
+                    return Err(meta.error("`rename_all` can't be used twice"));
+                }
+                let span = meta.path.span();
+                let case = parse::<LitStr>(
+                    value(&meta, "rename_all", "rename_all = \"snake_case\"")?,
+                    "`rename_all` takes the case as a string, like `rename_all = \"snake_case\"`",
+                )?;
+                container.rename_all = Some(RenameAll {
+                    case: rename_all_case(&case)?,
+                    span,
+                });
             } else if meta.path.is_ident("name") {
                 return Err(meta.error(
                     "`name` can only be given on a struct. An enum is always its own codec",
                 ));
+            } else if meta.path.is_ident("rename") {
+                return Err(meta.error(
+                    "`rename` can only be given on a variant. \
+                     The enum takes `rename_all` instead",
+                ));
             } else if meta.path.is_ident("codec") {
                 return Err(meta.error(
                     "`codec` can only be given on a field, not on the enum itself. \
-                     Only `tag` and `error` are allowed",
+                     The enum takes `tag`, `rename_all` and `error`",
                 ));
             } else {
                 return Err(meta.error(
-                    "TODO(commit 12, `rename_all`): unknown key: only `tag` and `error` are allowed",
+                    "unknown key. The enum takes `tag`, `rename_all` and `error`",
                 ));
             }
             Ok(())
@@ -117,12 +159,42 @@ pub fn enum_container(attrs: &[Attribute]) -> syn::Result<EnumContainer> {
     Ok(container)
 }
 
+/// The case `rename_all` names with `case`.
+fn rename_all_case(case: &LitStr) -> syn::Result<Case<'static>> {
+    let value = case.value();
+    if let Some((_, case)) = CASES.iter().find(|(name, _)| *name == value) {
+        return Ok(*case);
+    }
+    let cases: Vec<String> = CASES
+        .iter()
+        .map(|(name, _)| format!("\"{name}\""))
+        .collect();
+    let (last, others) = cases.split_last().expect("there are cases");
+    Err(syn::Error::new_spanned(
+        case,
+        format!(
+            "unknown case \"{value}\". `rename_all` takes {} or {last}",
+            others.join(", ")
+        ),
+    ))
+}
+
+/// What `#[fiole(...)]` on a variant says.
+#[derive(Default)]
+pub struct VariantAttrs {
+    /// The codec of the values of its part.
+    /// It's `None` when the enum is only a codec.
+    pub value: Option<Type>,
+    /// The exact name of the variant, when the enum is tagged by name.
+    pub rename: Option<LitStr>,
+}
+
 /// The attributes on top of each variants.
-/// Currently, only `value` is supported. It's either used everywhere (the enum
+/// They're `value` and `rename`. `value` is either used everywhere (the enum
 /// implements `Part`) or nowhere (the enum can be serialized as-is), but can't
 /// be used on some variant and not the others.
-pub fn variant(variant: &Variant) -> syn::Result<Option<Type>> {
-    let mut value_codec = None;
+pub fn variant(variant: &Variant) -> syn::Result<VariantAttrs> {
+    let mut attrs = VariantAttrs::default();
     for attr in fiole(&variant.attrs) {
         if !matches!(attr.meta, Meta::List(_)) {
             return Err(syn::Error::new_spanned(
@@ -132,13 +204,21 @@ pub fn variant(variant: &Variant) -> syn::Result<Option<Type>> {
         }
         attr.parse_nested_meta(|meta| {
             if meta.path.is_ident("value") {
-                if value_codec.is_some() {
+                if attrs.value.is_some() {
                     return Err(meta.error("`value` can't be used twice"));
                 }
-                value_codec = Some(parse(
+                attrs.value = Some(parse(
                     value(&meta, "value", "value = Str")?,
                     "`value` defines the codec the values of this part are written with, \
                      for example: `value = Str`, or `value = Parts` to split it further",
+                )?);
+            } else if meta.path.is_ident("rename") {
+                if attrs.rename.is_some() {
+                    return Err(meta.error("`rename` can't be used twice"));
+                }
+                attrs.rename = Some(parse(
+                    value(&meta, "rename", "rename = \"failed_tasks\"")?,
+                    "`rename` takes the name as a string, like `rename = \"failed_tasks\"`",
                 )?);
             } else if meta.path.is_ident("codec") {
                 return Err(meta.error(
@@ -146,14 +226,12 @@ pub fn variant(variant: &Variant) -> syn::Result<Option<Type>> {
                      not the variant itself: `Users(#[fiole(codec = OrderedU32)] u32)`",
                 ));
             } else {
-                return Err(meta.error(
-                    "TODO(commit 12, `rename`): unknown key: a variant only takes `value`",
-                ));
+                return Err(meta.error("unknown key. A variant takes `value` and `rename`"));
             }
             Ok(())
         })?;
     }
-    Ok(value_codec)
+    Ok(attrs)
 }
 
 /// The codec of `field`, which its `#[fiole(codec = ...)]` must give: what a

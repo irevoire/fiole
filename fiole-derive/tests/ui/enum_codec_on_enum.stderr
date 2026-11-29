@@ -1,4 +1,4 @@
-error: `codec` can only be given on a field, not on the enum itself. Only `tag` and `error` are allowed
+error: `codec` can only be given on a field, not on the enum itself. The enum takes `tag`, `rename_all` and `error`
  --> tests/ui/enum_codec_on_enum.rs:4:9
   |
 4 | #[fiole(codec = fiole::codec::U8)]
