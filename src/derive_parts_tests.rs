@@ -36,6 +36,21 @@ enum Main {
     /// A note for each of Kefir's events.
     #[fiole(value = Str)]
     Events(#[fiole(codec = Event)] Event) = 3,
+    /// The parts of each dog, by its id.
+    #[fiole(value = Parts)]
+    Dogs(#[fiole(codec = OrderedU32)] u32, #[fiole(codec = Dog)] Dog) = 4,
+}
+
+/// The parts of a dog.
+#[derive(Debug, Clone, PartialEq, Eq, Fiole)]
+#[repr(u8)]
+enum Dog {
+    /// Its name.
+    #[fiole(value = Str)]
+    Name = 0,
+    /// What it ate, by when.
+    #[fiole(value = Str)]
+    Meals(#[fiole(codec = OrderedI64)] i64) = 1,
 }
 
 /// The parts of the task queue.
@@ -79,6 +94,7 @@ fn each_variant_gives_a_typed_part() {
     let _: Part<Main, OrderedU32, Str> = Main::USERS;
     let _: Part<Main, (OrderedI64, U8), Str> = Main::MEALS;
     let _: Part<Main, Event, Str> = Main::EVENTS;
+    let _: Part<Main, (OrderedU32, Dog), Parts> = Main::DOGS;
     let _: Part<Queue, Unit, Text<u32>> = Queue::VERSION;
     let _: Part<Queue, TaskId, Str> = Queue::ENQUEUED;
     let _: Part<Queue, (OrderedI64, TaskId), Str> = Queue::FAILED;
@@ -218,4 +234,41 @@ fn the_consts_are_named_in_screaming_snake_case() {
     let _: Part<Names, Unit, Str> = Names::HTTP_SERVER;
     let _: Part<Names, Unit, Str> = Names::USER_ID;
     let _: Part<Names, Unit, Str> = Names::VERSION_2;
+}
+
+#[test]
+fn a_part_split_further_after_a_field() {
+    let (_dir, db, main) = setup();
+    let dogs = main.part(Main::DOGS).unwrap();
+    let kefir = dogs.prefixed(&1).unwrap();
+    let mut wtxn = db.write_tx().unwrap();
+    kefir
+        .part(Dog::NAME)
+        .unwrap()
+        .insert(&mut wtxn, &(), "kefir")
+        .unwrap();
+    let meals = kefir.part(Dog::MEALS).unwrap();
+    meals.insert(&mut wtxn, &1800, "kibble").unwrap();
+
+    let raw_keys: Vec<Vec<u8>> = main
+        .iter(&wtxn)
+        .map(|guard| guard.raw_key().unwrap().to_vec())
+        .collect();
+    assert_eq!(
+        raw_keys,
+        [
+            &[0x04, 0x00, 0x00, 0x00, 0x01, 0x00][..],
+            &[
+                0x04, 0x00, 0x00, 0x00, 0x01, 0x01, 0x80, 0, 0, 0, 0, 0, 0x07, 0x08
+            ],
+        ]
+    );
+    let keys: Vec<Main> = main
+        .iter(&wtxn)
+        .map(|guard| main.decode_key(guard.raw_key().unwrap()).unwrap().unwrap())
+        .collect();
+    assert_eq!(
+        keys,
+        [Main::Dogs(1, Dog::Name), Main::Dogs(1, Dog::Meals(1800))]
+    );
 }

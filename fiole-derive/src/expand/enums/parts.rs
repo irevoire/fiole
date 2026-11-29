@@ -112,9 +112,24 @@ fn part(
     // A discriminant the tag codec can't write is then reported on it.
     let tag = variant.tag;
     let tag = WholeSpan::of(tag).respan(quote!(&(#tag)));
+    // Checks the value of the part.
+    // It's only `Parts` when the last field is an enum split in parts.
+    // The span of the value makes the error point at it.
+    let last = match variant.fields.last() {
+        Some(Field { codec, .. }) => quote!(#codec),
+        None => quote!(::fiole::codec::Unit),
+    };
+    let check = WholeSpan::of(value).respan(quote!(
+        ::fiole::derive_support::assert_part_value::<#last, #value>()
+    ));
     quote! {
         #[doc = #doc]
-        #vis const #const_ident: ::fiole::Part<Self, #key, #value> = ::fiole::Part::new(#tag);
+        #vis const #const_ident: ::fiole::Part<Self, #key, #value> = {
+            // We're making our check _inside_ of the const definition so we don't have
+            // to name and declare a const block just for that.
+            #check;
+            ::fiole::Part::new(#tag)
+        };
     }
 }
 

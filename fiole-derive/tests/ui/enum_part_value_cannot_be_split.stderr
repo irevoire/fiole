@@ -1,0 +1,81 @@
+error[E0277]: `Parts` can't be the value of a part ending with `U32<BigEndian>`
+ --> tests/ui/enum_part_value_cannot_be_split.rs:9:21
+  |
+9 |     #[fiole(value = Parts)]
+  |                     ^^^^^ neither a codec, nor `Parts` after an enum split in parts
+  |
+  = help: the trait `fiole::derive_support::PartValue<U32<BigEndian>>` is not implemented for `Parts`
+  = note: the value of a part is the codec of its values, like `Str`, or `Parts` when the last field of the variant is an enum split in parts
+help: the trait `fiole::derive_support::PartValue<Last>` is conditionally implemented for `Parts`
+ --> $WORKSPACE/src/derive_support.rs
+  |
+  | impl<Last: SplitInParts + ?Sized> PartValue<Last> for Parts {}
+  | ^^^^^^^^^^^------------^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |            |
+  |            unsatisfied requirement introduced here: `U32<BigEndian>: SplitInParts`
+note: required by a bound in `fiole::derive_support::assert_part_value`
+ --> $WORKSPACE/src/derive_support.rs
+  |
+  | pub const fn assert_part_value<Last: ?Sized, Value: PartValue<Last> + ?Sized>() {}
+  |                                                     ^^^^^^^^^^^^^^^ required by this bound in `assert_part_value`
+
+error[E0277]: `Parts` can't be the value of a part ending with `Unit`
+  --> tests/ui/enum_part_value_cannot_be_split.rs:11:21
+   |
+11 |     #[fiole(value = Parts)]
+   |                     ^^^^^ neither a codec, nor `Parts` after an enum split in parts
+   |
+   = help: the trait `fiole::derive_support::PartValue<Unit>` is not implemented for `Parts`
+   = note: the value of a part is the codec of its values, like `Str`, or `Parts` when the last field of the variant is an enum split in parts
+help: the trait `fiole::derive_support::PartValue<Last>` is conditionally implemented for `Parts`
+  --> $WORKSPACE/src/derive_support.rs
+   |
+   | impl<Last: SplitInParts + ?Sized> PartValue<Last> for Parts {}
+   | ^^^^^^^^^^^------------^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |            |
+   |            unsatisfied requirement introduced here: `Unit: SplitInParts`
+note: required by a bound in `fiole::derive_support::assert_part_value`
+  --> $WORKSPACE/src/derive_support.rs
+   |
+   | pub const fn assert_part_value<Last: ?Sized, Value: PartValue<Last> + ?Sized>() {}
+   |                                                     ^^^^^^^^^^^^^^^ required by this bound in `assert_part_value`
+
+error[E0277]: `Parts` can't be the value of a part ending with `U32<BigEndian>`
+  --> tests/ui/enum_part_value_cannot_be_split.rs:13:21
+   |
+13 |     #[fiole(value = Parts)]
+   |                     ^^^^^ neither a codec, nor `Parts` after an enum split in parts
+   |
+   = help: the trait `fiole::derive_support::PartValue<U32<BigEndian>>` is not implemented for `Parts`
+   = note: the value of a part is the codec of its values, like `Str`, or `Parts` when the last field of the variant is an enum split in parts
+help: the trait `fiole::derive_support::PartValue<Last>` is conditionally implemented for `Parts`
+  --> $WORKSPACE/src/derive_support.rs
+   |
+   | impl<Last: SplitInParts + ?Sized> PartValue<Last> for Parts {}
+   | ^^^^^^^^^^^------------^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |            |
+   |            unsatisfied requirement introduced here: `U32<BigEndian>: SplitInParts`
+note: required by a bound in `fiole::derive_support::assert_part_value`
+  --> $WORKSPACE/src/derive_support.rs
+   |
+   | pub const fn assert_part_value<Last: ?Sized, Value: PartValue<Last> + ?Sized>() {}
+   |                                                     ^^^^^^^^^^^^^^^ required by this bound in `assert_part_value`
+
+error[E0277]: `u32` can't be the value of a part ending with `Unit`
+  --> tests/ui/enum_part_value_cannot_be_split.rs:20:21
+   |
+20 |     #[fiole(value = u32)]
+   |                     ^^^ neither a codec, nor `Parts` after an enum split in parts
+   |
+   = help: the trait `fiole::derive_support::PartValue<Unit>` is not implemented for `u32`
+   = note: the value of a part is the codec of its values, like `Str`, or `Parts` when the last field of the variant is an enum split in parts
+help: the trait `fiole::derive_support::PartValue<Last>` is implemented for `Parts`
+  --> $WORKSPACE/src/derive_support.rs
+   |
+   | impl<Last: SplitInParts + ?Sized> PartValue<Last> for Parts {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+note: required by a bound in `fiole::derive_support::assert_part_value`
+  --> $WORKSPACE/src/derive_support.rs
+   |
+   | pub const fn assert_part_value<Last: ?Sized, Value: PartValue<Last> + ?Sized>() {}
+   |                                                     ^^^^^^^^^^^^^^^ required by this bound in `assert_part_value`
