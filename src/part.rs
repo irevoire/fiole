@@ -43,8 +43,8 @@ impl<Parent: SplitInParts, Key, Value> Copy for Part<Parent, Key, Value> where
 {
 }
 
-/// The value of a keyspace split in parts. It's the equivalent of [`Unspecified`].
-/// It's not a codec and can't be used to read or write anything to the db
+/// The value of a keyspace split in parts. It's the equivalent of [`Unspecified`](crate::codec::Unspecified).
+/// It's not a codec and can't be used to read or write anything to the db.
 /// The key must be specified further before you can read or write anything.
 pub enum Parts {}
 

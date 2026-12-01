@@ -1,4 +1,4 @@
-error: a variant of an enum deriving `Fiole` can have at most 19 fields.Consider splitting your fields in two or more structs.
+error: a variant of an enum deriving `Fiole` can have at most 19 fields. Consider splitting your fields in two or more structs.
  --> tests/ui/enum_too_many_fields.rs:6:751
   |
 6 | ...)] u8, #[fiole(codec = fiole::codec::U8)] u8, #[fiole(codec = fiole::codec::U8)] u8, ) = 0,

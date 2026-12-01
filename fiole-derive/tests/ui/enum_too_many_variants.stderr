@@ -1,4 +1,4 @@
-error: can't handle enums of more than 32 variants.Consider splitting the enum or providing your own error type:`#[fiole(error = MyError)]`
+error: can't handle enums of more than 32 variants. Consider splitting the enum or providing your own error type, like `#[fiole(error = MyError)]`
  --> tests/ui/enum_too_many_variants.rs:5:6
   |
 5 | enum Event {

@@ -109,9 +109,9 @@ pub fn codec(input: &DeriveInput, data: &DataEnum) -> syn::Result<TokenStream> {
         return Err(syn::Error::new_spanned(
             &input.ident,
             format!(
-                "can't handle enums of more than {MAX_VARIANTS} variants.\
-                Consider splitting the enum or providing your own error type:\
-                `#[fiole(error = MyError)]`"
+                "can't handle enums of more than {MAX_VARIANTS} variants. \
+                 Consider splitting the enum or providing your own error type, \
+                 like `#[fiole(error = MyError)]`"
             ),
         ));
     }
@@ -153,8 +153,8 @@ pub fn codec(input: &DeriveInput, data: &DataEnum) -> syn::Result<TokenStream> {
             return Err(syn::Error::new_spanned(
                 field,
                 format!(
-                    "a variant of an enum deriving `Fiole` can have at most {MAX_FIELDS} fields.\
-                    Consider splitting your fields in two or more structs."
+                    "a variant of an enum deriving `Fiole` can have at most {MAX_FIELDS} fields. \
+                     Consider splitting your fields in two or more structs."
                 ),
             ));
         }
