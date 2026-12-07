@@ -1,0 +1,10 @@
+[package]
+name = "bookmarks"
+description = "Bookmarks with tags in your terminal, stored with fiole"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+clap = { version = "4.6.10", features = ["derive", "env"] }
+fiole = { path = "../..", features = ["derive"] }
