@@ -10,7 +10,9 @@
 //! - [`Str`] and [`Bytes`] and [`Text`] sort lexicographically.
 //! - Numbers sort numerically with the `Ordered*` codecs, like [`OrderedU32`],
 //!   [`OrderedI32`] or [`OrderedF64`]. Unsigned numbers also sort numerically
-//!   with [`Bovin`], that writes them on as few bytes as possible.
+//!   with [`Bovin`] or [`Bijou`], that writes them on as few bytes as possible.
+//!   With the `bijou` feature, `Bijou` also writes signed numbers on as few
+//!   bytes as possible, but they don't sort numerically.
 //! - [`Terminated`] keeps the order of the codec it wraps, while [`SizedCodec`] doesn't.
 //!
 //! # Composing codecs
@@ -195,6 +197,10 @@ pub use serde_msgpack::*;
 mod jiff;
 #[cfg(feature = "jiff")]
 pub use jiff::*;
+#[cfg(feature = "bijou")]
+mod bijou;
+#[cfg(feature = "bijou")]
+pub use self::bijou::*;
 #[cfg(feature = "roaring")]
 mod roaring;
 #[cfg(feature = "roaring")]
