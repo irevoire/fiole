@@ -12,9 +12,9 @@ use byteview::StrView;
 
 use crate::Fiole;
 use crate::codec::{
-    Decode, DecodingVec, Encode, EnumError2, EnumError3, EnumError4, OrderedI32, OrderedU32,
-    SelfDelimiting, SizedCodec, Str, Terminated, Text, TextDecodeError, TupleError2, U8, U16,
-    UnknownTagError, VarU64, VarUintDecodeError, check_order_preserving, check_round_trip,
+    Bovin, BovinDecodeError, Decode, DecodingVec, Encode, EnumError2, EnumError3, EnumError4,
+    OrderedI32, OrderedU32, SelfDelimiting, SizedCodec, Str, Terminated, Text, TextDecodeError,
+    TupleError2, U8, U16, UnknownTagError, check_order_preserving, check_round_trip,
     check_self_delimiting,
 };
 
@@ -52,7 +52,7 @@ impl<C: SelfDelimiting + ?Sized> IsSelfDelimiting<C> {
     const IS: bool = true;
 }
 
-/// What Kefir did, tagged with the `VarU64` codec by default.
+/// What Kefir did, tagged with the `Bovin<u64>` codec by default.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Arbitrary, Fiole)]
 enum Event {
     Pooped = 0,
@@ -62,9 +62,9 @@ enum Event {
 
 #[test]
 fn a_variant_is_written_as_its_discriminant() {
-    assert_eq!(encoded::<Event>(&Event::Pooped), encoded::<VarU64>(&0));
-    assert_eq!(encoded::<Event>(&Event::Drooled), encoded::<VarU64>(&1));
-    assert_eq!(encoded::<Event>(&Event::Ate), encoded::<VarU64>(&300));
+    assert_eq!(encoded::<Event>(&Event::Pooped), encoded::<Bovin<u64>>(&0));
+    assert_eq!(encoded::<Event>(&Event::Drooled), encoded::<Bovin<u64>>(&1));
+    assert_eq!(encoded::<Event>(&Event::Ate), encoded::<Bovin<u64>>(&300));
     for event in [Event::Pooped, Event::Drooled, Event::Ate] {
         assert_eq!(decoded::<Event>(&encoded::<Event>(&event)), event);
     }
@@ -78,7 +78,7 @@ fn its_errors_are_an_enum_error() {
     assert_errors::<
         Event,
         EnumError3<Infallible, Infallible, Infallible, Infallible>,
-        EnumError3<VarUintDecodeError, Infallible, Infallible, Infallible>,
+        EnumError3<BovinDecodeError, Infallible, Infallible, Infallible>,
     >();
     let error = Event::decode(&mut DecodingVec::new(b"")).unwrap_err();
     assert!(matches!(error, EnumError3::Tag(_)));
@@ -166,11 +166,11 @@ fn a_variant_is_written_as_its_tag_then_its_fields() {
     assert_eq!(encoded::<Key>(&Key::Version), b"\x00");
     assert_eq!(
         encoded::<Key>(&Key::User(7)),
-        encoded::<(VarU64, OrderedU32)>(&(1, 7))
+        encoded::<(Bovin<u64>, OrderedU32)>(&(1, 7))
     );
     assert_eq!(
         encoded::<Key>(&Key::Meal { at: 1800, bowls: 2 }),
-        encoded::<(VarU64, OrderedU32, U8)>(&(2, 1800, 2))
+        encoded::<(Bovin<u64>, OrderedU32, U8)>(&(2, 1800, 2))
     );
     assert_eq!(
         encoded::<Key>(&Key::Note("drools a lot".to_string())),
@@ -198,7 +198,7 @@ fn the_error_of_a_variant_is_the_one_of_its_fields() {
             Infallible,
         >,
         EnumError4<
-            VarUintDecodeError,
+            BovinDecodeError,
             Infallible,
             std::io::Error,
             TupleError2<std::io::Error, std::io::Error>,
@@ -272,7 +272,7 @@ fn a_variant_with_named_fields_is_written_like_the_tuple_of_its_fields() {
     assert_eq!(encoded::<Truc>(&user), b"\x01irevoire\x00kefir");
     assert_eq!(
         encoded::<Truc>(&user),
-        encoded::<(VarU64, &Terminated<Str>, &Str)>(&(1, "irevoire", "kefir"))
+        encoded::<(Bovin<u64>, &Terminated<Str>, &Str)>(&(1, "irevoire", "kefir"))
     );
     assert_eq!(decoded::<Truc>(&encoded::<Truc>(&user)), user);
     assert_eq!(decoded::<Truc>(b"\x00"), Truc::Version);
@@ -302,7 +302,7 @@ fn an_enum_in_a_variant_is_written_with_its_own_tag() {
     let nested = Nested::Meal(Bounded::User(7), 3);
     assert_eq!(
         encoded::<Nested>(&nested),
-        encoded::<(VarU64, Bounded, U8)>(&(1, Bounded::User(7), 3))
+        encoded::<(Bovin<u64>, Bounded, U8)>(&(1, Bounded::User(7), 3))
     );
     assert_eq!(encoded::<Nested>(&nested), b"\x01\x01\x00\x00\x00\x07\x03");
     assert_eq!(decoded::<Nested>(&encoded::<Nested>(&nested)), nested);
@@ -341,8 +341,8 @@ impl From<Infallible> for KeyError {
     }
 }
 
-impl From<VarUintDecodeError> for KeyError {
-    fn from(_: VarUintDecodeError) -> Self {
+impl From<BovinDecodeError> for KeyError {
+    fn from(_: BovinDecodeError) -> Self {
         KeyError::Tag
     }
 }

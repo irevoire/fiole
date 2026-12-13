@@ -10,7 +10,7 @@
 //! - [`Str`] and [`Bytes`] and [`Text`] sort lexicographically.
 //! - Numbers sort numerically with the `Ordered*` codecs, like [`OrderedU32`],
 //!   [`OrderedI32`] or [`OrderedF64`]. Unsigned numbers also sort numerically
-//!   with the `VarU*` codecs, like [`VarU64`], that write them on as few bytes as possible.
+//!   with [`Bovin`], that writes them on as few bytes as possible.
 //! - [`Terminated`] keeps the order of the codec it wraps, while [`SizedCodec`] doesn't.
 //!
 //! # Composing codecs
@@ -19,7 +19,7 @@
 //! To decode it back, each codec must know where its own bytes end except the last:
 //!
 //! - *Self-delimiting* codecs know where they end and implement [`SelfDelimiting`]:
-//!   the integers, the `Ordered*` and `VarU*` codecs, [`SizedCodec`], [`Terminated`],
+//!   the integers, the `Ordered*` codecs, [`Bovin`], [`SizedCodec`], [`Terminated`],
 //!   [`Fixed`], [`Constant`], [`Preceded`] when its inner codec is, a tuple of
 //!   self-delimiting codecs, `SerdeMsgpack` and the roaring codecs.
 //! - *Final* codecs decode everything till the end: [`Str`], [`Bytes`], [`Text`], [`Unit`],
@@ -29,8 +29,8 @@
 //! self-delimiting: using a final codec anywhere else is a compile error. To
 //! put a final codec anywhere, wrap it:
 //!
-//! - [`SizedCodec`] writes the length of the inner codec as a [`VarU64`] before it,
-//!   a single byte for up to 127 bytes.
+//! - [`SizedCodec`] writes the length of the inner codec as a big-endian `u32`
+//!   on 4 bytes before it.
 //!   It works with every codec, but doesn't keep the order of the keys.
 //! - [`Terminated`] writes a pattern after the inner codec, a single `0x00` byte by
 //!   default. It keeps the order of the keys, but can't encode a value whose
@@ -160,8 +160,8 @@ mod text;
 pub use text::*;
 mod unit;
 pub use unit::*;
-mod varint;
-pub use varint::*;
+mod bovin;
+pub use self::bovin::*;
 #[cfg(any(test, feature = "arbitrary"))]
 mod property;
 #[cfg(any(test, feature = "arbitrary"))]

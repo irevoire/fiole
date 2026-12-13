@@ -15,5 +15,5 @@ help: `KeyError` implements trait `From<T>`
  9 | impl From<Infallible> for KeyError {
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `From<Infallible>`
 ...
-15 | impl From<VarUintDecodeError> for KeyError {
-   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `From<VarUintDecodeError>`
+15 | impl From<BovinDecodeError> for KeyError {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `From<BovinDecodeError>`

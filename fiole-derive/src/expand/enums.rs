@@ -180,7 +180,7 @@ pub fn codec(input: &DeriveInput, data: &DataEnum) -> syn::Result<TokenStream> {
             .into_iter()
             .flatten()
     };
-    let tag = tag.unwrap_or_else(|| syn::parse_quote!(::fiole::codec::VarU64));
+    let tag = tag.unwrap_or_else(|| syn::parse_quote!(::fiole::codec::Bovin<u64>));
     // The tag is followed by the fields of the variant, so it must know
     // where it ends.
     let tag_span = WholeSpan::of(&tag);

@@ -65,7 +65,7 @@ pub fn container(attrs: &[Attribute]) -> syn::Result<Container> {
 #[derive(Default)]
 pub struct EnumContainer {
     /// The codec of the tags of the variants. Without it, by default,
-    /// the discriminants are written with `VarU64`.
+    /// the discriminants are written with `Bovin<u64>`.
     pub tag: Option<Type>,
     /// The error of both `Encode` and `Decode`. Without it, the errors are
     /// the `EnumErrorN`. The specified type must implement `From` of all the
@@ -101,7 +101,7 @@ pub fn enum_container(attrs: &[Attribute]) -> syn::Result<EnumContainer> {
         if !matches!(attr.meta, Meta::List(_)) {
             return Err(syn::Error::new_spanned(
                 attr,
-                "expected the keys of the enum, like `#[fiole(tag = VarU64)]`",
+                "expected the keys of the enum, like `#[fiole(tag = Bovin<u64>)]`",
             ));
         }
         attr.parse_nested_meta(|meta| {
@@ -110,8 +110,8 @@ pub fn enum_container(attrs: &[Attribute]) -> syn::Result<EnumContainer> {
                     return Err(meta.error("`tag` can't be used twice"));
                 }
                 container.tag = Some(parse(
-                    value(&meta, "tag", "tag = VarU64")?,
-                    "`tag` defines the codec the tags of the variants are written with, for example: `tag = VarU64`",
+                    value(&meta, "tag", "tag = Bovin<u64>")?,
+                    "`tag` defines the codec the tags of the variants are written with, for example: `tag = Bovin<u64>`",
                 )?);
             } else if meta.path.is_ident("error") {
                 if container.error.is_some() {

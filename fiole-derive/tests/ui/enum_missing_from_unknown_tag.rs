@@ -1,7 +1,7 @@
 use std::convert::Infallible;
 
 use fiole::Fiole;
-use fiole::codec::VarUintDecodeError;
+use fiole::codec::BovinDecodeError;
 
 #[derive(Debug)]
 enum KeyError {}
@@ -12,8 +12,8 @@ impl From<Infallible> for KeyError {
     }
 }
 
-impl From<VarUintDecodeError> for KeyError {
-    fn from(_: VarUintDecodeError) -> Self {
+impl From<BovinDecodeError> for KeyError {
+    fn from(_: BovinDecodeError) -> Self {
         unimplemented!()
     }
 }

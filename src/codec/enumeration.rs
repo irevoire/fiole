@@ -100,17 +100,17 @@ mod test {
     use std::convert::Infallible;
     use std::error::Error;
 
-    use crate::codec::{EnumError2, EnumError32, NonEmptyError, VarUintDecodeError};
+    use crate::codec::{BovinDecodeError, EnumError2, EnumError32, NonEmptyError};
 
-    type TwoVariants = EnumError2<VarUintDecodeError, Infallible, NonEmptyError>;
+    type TwoVariants = EnumError2<BovinDecodeError, Infallible, NonEmptyError>;
 
     #[test]
     fn displays_the_error_it_holds() {
         let error = TwoVariants::V2(NonEmptyError);
         assert_eq!(error.to_string(), NonEmptyError.to_string());
 
-        let error = TwoVariants::Tag(VarUintDecodeError::Overflow);
-        assert_eq!(error.to_string(), VarUintDecodeError::Overflow.to_string());
+        let error = TwoVariants::Tag(BovinDecodeError::Overflow);
+        assert_eq!(error.to_string(), BovinDecodeError::Overflow.to_string());
     }
 
     #[test]

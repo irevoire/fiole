@@ -89,10 +89,10 @@ jobs:
     runs-on: ubuntu-latest
     env:
       # The `rust-version` of `Cargo.toml`, quoted for YAML not to read `1.9`
-      RUSTUP_TOOLCHAIN: "1.90"
+      RUSTUP_TOOLCHAIN: "1.97"
     steps:
       - uses: actions/checkout@v4
-      - run: rustup toolchain install 1.90
+      - run: rustup toolchain install 1.97
       # Without the compile errors of the derive, worded for the version of `rust-toolchain.toml`
       - run: cargo test --workspace --all-targets --all-features --exclude fiole-derive
       - run: cargo test --workspace --doc --all-features

@@ -15,7 +15,7 @@ struct TaskId {
 }
 
 /// Everything stored in the `main` keyspace.
-/// Its tags are written with `VarU64`, the default.
+/// Its tags are written with `Bovin<u64>`, the default.
 #[derive(Debug, Clone, PartialEq, Eq, Fiole)]
 #[repr(u8)]
 enum Main {

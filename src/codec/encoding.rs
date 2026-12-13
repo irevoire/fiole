@@ -1,4 +1,9 @@
-use std::{fmt, io::Write, marker::PhantomData, ops::Deref};
+use std::{
+    fmt,
+    io::Write,
+    marker::PhantomData,
+    ops::{Deref, DerefMut},
+};
 
 use fjall::Slice;
 
@@ -114,6 +119,40 @@ impl<T> Deref for EncodingVec<T> {
     }
 }
 
+/// Only the bytes of the current codec can be modified, the ones of the
+/// previous codecs are not accessible and can't be accessed.
+///
+/// ```
+/// use std::convert::Infallible;
+/// use fiole::codec::{Encode, EncodingVec, Fresh, SelfDelimiting};
+///
+/// /// Writes a `u16` big-endian, in the space it made for it.
+/// enum BeU16 {}
+///
+/// impl SelfDelimiting for BeU16 {}
+///
+/// impl Encode for BeU16 {
+///     type Item = u16;
+///     type Error = Infallible;
+///
+///     fn encode(into: EncodingVec<Fresh>, item: &u16) -> Result<EncodingVec<Fresh>, Infallible> {
+///         let mut ret = into.edit();
+///         ret.resize(2, 0);
+///         // copy_from_slice comes from the DerefMut implementation of slice
+///         ret.copy_from_slice(&item.to_be_bytes());
+///         Ok(ret.make_fresh())
+///     }
+/// }
+///
+/// type Codec = (BeU16, BeU16);
+/// assert_eq!(Codec::encode_alloc(&(1, 2)).unwrap().finish(), [0, 1, 0, 2]);
+/// ```
+impl DerefMut for EncodingVec<Dirty> {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.vec[self.start_at..]
+    }
+}
+
 impl<T> AsRef<[u8]> for EncodingVec<T> {
     fn as_ref(&self) -> &[u8] {
         self.as_slice()
@@ -200,12 +239,6 @@ impl EncodingVec<Fresh> {
         self.start_at = self.vec.len();
     }
 
-    /// Same as [`EncodingVec::insert_repeated`], with the bytes of `slice`.
-    pub(crate) fn insert_slice(&mut self, index: usize, slice: &[u8]) {
-        self.vec.splice(index..index, slice.iter().copied());
-        self.start_at = self.vec.len();
-    }
-
     /// Starts a buffer with `prefix` already written, and room for
     /// `headroom` more bytes. The codecs only see what comes after the
     /// prefix, so they can't read or modify it.
@@ -287,6 +320,36 @@ impl EncodingVec<Dirty> {
         self.vec.resize(self.start_at + new_len, value)
     }
 
+    /// Shortens the bytes of the current codec to `len`.
+    /// Does nothing if the current codec wrote `len` bytes or fewer.
+    ///
+    /// ```
+    /// use std::convert::Infallible;
+    /// use fiole::codec::{Encode, EncodingVec, Fresh};
+    ///
+    /// /// Writes a `u32` big-endian, without its leading zeros.
+    /// enum Trimmed {}
+    ///
+    /// impl Encode for Trimmed {
+    ///     type Item = u32;
+    ///     type Error = Infallible;
+    ///
+    ///     fn encode(into: EncodingVec<Fresh>, item: &u32) -> Result<EncodingVec<Fresh>, Infallible> {
+    ///         let mut ret = into.edit();
+    ///         ret.resize(4, 0);
+    ///         let len = 4 - item.leading_zeros() as usize / 8;
+    ///         ret[..len].copy_from_slice(&item.to_be_bytes()[4 - len..]);
+    ///         ret.truncate(len);
+    ///         Ok(ret.make_fresh())
+    ///     }
+    /// }
+    ///
+    /// assert_eq!(Trimmed::encode_alloc(&0x0102).unwrap().finish(), [1, 2]);
+    /// ```
+    pub fn truncate(&mut self, len: usize) {
+        self.vec.truncate(self.start_at + len)
+    }
+
     /// Removes and returns the last byte of the current codec, or `None` if it wrote nothing.
     pub fn pop(&mut self) -> Option<u8> {
         if self.vec.len() > self.start_at {
@@ -335,7 +398,7 @@ mod test {
 
     use byteorder::BE;
 
-    use crate::codec::{Encode, EncodingVec, Fresh, U8, U32};
+    use crate::codec::{Encode, EncodingVec, Fresh, U32, U8};
 
     #[test]
     fn is_empty_borrows() {
@@ -392,6 +455,40 @@ mod test {
 
         let buf = <(U8, PopCodec)>::encode_alloc(&(42, None)).unwrap();
         assert_eq!(buf.finish(), vec![42]);
+    }
+
+    #[test]
+    fn truncate_and_deref_mut_do_not_touch_previous_codecs() {
+        /// Writes in place, then tries to cut and overwrite more than its own bytes.
+        enum InPlaceCodec {}
+
+        impl Encode for InPlaceCodec {
+            type Item = ();
+            type Error = Infallible;
+
+            fn encode(
+                into: EncodingVec<Fresh>,
+                _: &Self::Item,
+            ) -> Result<EncodingVec<Fresh>, Self::Error> {
+                let mut ret = into.edit();
+                assert!(ret.is_empty());
+                ret.resize(4, 0);
+                ret.fill(7);
+                ret[0] = 8;
+                ret.truncate(2);
+                assert_eq!(&*ret, [8, 7]);
+                // Longer than what it wrote: nothing changes
+                ret.truncate(10);
+                assert_eq!(&*ret, [8, 7]);
+                ret.truncate(0);
+                assert!(ret.is_empty());
+                ret.push(9);
+                Ok(ret.make_fresh())
+            }
+        }
+
+        let buf = <(U8, InPlaceCodec)>::encode_alloc(&(42, ())).unwrap();
+        assert_eq!(buf.finish(), vec![42, 9]);
     }
 
     #[test]
