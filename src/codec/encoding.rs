@@ -398,7 +398,7 @@ mod test {
 
     use byteorder::BE;
 
-    use crate::codec::{Encode, EncodingVec, Fresh, U32, U8};
+    use crate::codec::{Encode, EncodingVec, Fresh, U8, U32};
 
     #[test]
     fn is_empty_borrows() {

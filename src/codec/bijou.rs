@@ -71,8 +71,8 @@ impl<T: bijoux::Decode> Decode for Bijou<T> {
 mod test {
     use super::Bijou;
     use crate::codec::{
-        check_order_preserving, check_round_trip, check_self_delimiting, Decode, DecodingVec,
-        Encode,
+        Decode, DecodingVec, Encode, check_order_preserving, check_round_trip,
+        check_self_delimiting,
     };
 
     #[test]
