@@ -119,9 +119,10 @@ fn part(
         Some(Field { codec, .. }) => quote!(#codec),
         None => quote!(::fiole::codec::Unit),
     };
-    let check = WholeSpan::of(value).respan(quote!(
-        ::fiole::derive_support::assert_part_value::<#last, #value>()
-    ));
+    // Only our own tokens are respanned: `#last` and `#value` keep their spans,
+    // or rust-analyzer will lose their provenance
+    let assert = WholeSpan::of(value).respan(quote!(::fiole::derive_support::assert_part_value));
+    let check = quote!(#assert::<#last, #value>());
     quote! {
         #[doc = #doc]
         #vis const #const_ident: ::fiole::Part<Self, #key, #value> = {
