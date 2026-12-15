@@ -472,8 +472,13 @@ fn encode(
 
         fn encode(
             into: ::fiole::codec::EncodingVec<::fiole::codec::Fresh>,
-            item: &Self::Item,
-        ) -> ::core::result::Result<::fiole::codec::EncodingVec<::fiole::codec::Fresh>, Self::Error> {
+            // We can't spell out `Self::Error` directly as it would be ambiguous
+            // with a variant called `Error`. Same for `Item`.
+            item: &<Self as ::fiole::codec::Encode>::Item,
+        ) -> ::core::result::Result<
+            ::fiole::codec::EncodingVec<::fiole::codec::Fresh>,
+            <Self as ::fiole::codec::Encode>::Error,
+        > {
             match item {
                 #(#arms)*
             }
@@ -544,7 +549,10 @@ fn decode(
 
         fn decode(
             bytes: &mut ::fiole::codec::DecodingVec,
-        ) -> ::core::result::Result<Self::Item, Self::Error> {
+        ) -> ::core::result::Result<
+            <Self as ::fiole::codec::Decode>::Item,
+            <Self as ::fiole::codec::Decode>::Error,
+        > {
             let remaining = bytes.remaining();
             let tag = <#tag as ::fiole::codec::Decode>::decode(bytes) #wrap_tag?;
             #(#checks)*

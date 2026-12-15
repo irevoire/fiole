@@ -10,13 +10,13 @@ use arbitrary::Arbitrary;
 use byteorder::BigEndian;
 use byteview::StrView;
 
-use crate::Fiole;
 use crate::codec::{
-    Bovin, BovinDecodeError, Decode, DecodingVec, Encode, EnumError2, EnumError3, EnumError4,
-    OrderedI32, OrderedU32, SelfDelimiting, SizedCodec, Str, Terminated, Text, TextDecodeError,
-    TupleError2, U8, U16, UnknownTagError, check_order_preserving, check_round_trip,
-    check_self_delimiting,
+    check_order_preserving, check_round_trip, check_self_delimiting, Bovin, BovinDecodeError,
+    Decode, DecodingVec, Encode, EnumError2, EnumError3, EnumError4, OrderedI32, OrderedU32,
+    SelfDelimiting, SizedCodec, Str, Terminated, Text, TextDecodeError, TupleError2,
+    UnknownTagError, U16, U8,
 };
+use crate::Fiole;
 
 /// The bytes of `item` as `C` writes them.
 fn encoded<C: Encode<Error: Debug>>(item: &C::Item) -> Vec<u8> {
@@ -576,4 +576,21 @@ fn rename_all_takes_the_cases_of_serde() {
             "VERSION-2\0"
         ]
     );
+}
+
+/// Variants called like the associated types of the codecs.
+/// That's useful to make sure the derive macro doesn't refers to the
+/// enum variants instead of the actual types we're looking for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Fiole)]
+#[repr(u8)]
+enum Outcome {
+    Item = 0,
+    Error = 1,
+}
+
+#[test]
+fn variants_can_be_called_like_the_types_of_the_codecs() {
+    assert_eq!(encoded::<Outcome>(&Outcome::Item), [0]);
+    assert_eq!(encoded::<Outcome>(&Outcome::Error), [1]);
+    assert_eq!(decoded::<Outcome>(&[1]), Outcome::Error);
 }
