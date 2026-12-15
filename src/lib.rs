@@ -115,6 +115,51 @@ impl<Key, Value> Guard<Key, Value> {
     pub fn raw_key(self) -> Result<fjall::UserKey, fjall::Error> {
         self.inner.key()
     }
+
+    /// Returns the raw value as it's stored in fjall, whatever is the codec of
+    /// the value.
+    ///
+    /// ```
+    /// # use fiole::{Database, KeyspaceCreateOptions, codec::{OrderedU32, Str}};
+    /// #
+    /// # let folder = tempfile::tempdir().unwrap();
+    /// # let db = Database::builder(folder).unwrap();
+    /// let ks = db.keyspace::<Str, OrderedU32>("default", KeyspaceCreateOptions::default).unwrap();
+    ///
+    /// let mut wtxn = db.write_tx().unwrap();
+    /// ks.insert(&mut wtxn, "kefir", &42).unwrap();
+    ///
+    /// let guard = ks.iter(&wtxn).next().unwrap();
+    /// assert_eq!(&*guard.raw_value().unwrap(), 42u32.to_be_bytes());
+    /// ```
+    #[inline]
+    pub fn raw_value(self) -> Result<fjall::UserValue, fjall::Error> {
+        self.inner.value()
+    }
+
+    /// Returns the key and the value as they're stored in fjall, the key
+    /// including the prefix of the [`Keyspace`] it was read from, like
+    /// [`Guard::raw_key`].
+    ///
+    /// ```
+    /// # use fiole::{Database, KeyspaceCreateOptions, codec::Str};
+    /// #
+    /// # let folder = tempfile::tempdir().unwrap();
+    /// # let db = Database::builder(folder).unwrap();
+    /// let ks = db.keyspace::<Str, Str>("default", KeyspaceCreateOptions::default).unwrap();
+    /// let users = ks.prefixed_raw(b"users\0");
+    ///
+    /// let mut wtxn = db.write_tx().unwrap();
+    /// users.insert(&mut wtxn, "kefir", "hello").unwrap();
+    ///
+    /// let (key, value) = users.iter(&wtxn).next().unwrap().raw_into_inner().unwrap();
+    /// assert_eq!(&*key, b"users\0kefir");
+    /// assert_eq!(&*value, b"hello");
+    /// ```
+    #[inline]
+    pub fn raw_into_inner(self) -> Result<(fjall::UserKey, fjall::UserValue), fjall::Error> {
+        self.inner.into_inner()
+    }
 }
 
 /// Decodes a key read from fjall, without its keyspace prefix.
@@ -227,8 +272,8 @@ mod test {
     use fjall::KeyspaceCreateOptions;
 
     use crate::{
-        Database,
         codec::{Str, U8},
+        Database,
     };
 
     #[test]
