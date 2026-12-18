@@ -25,7 +25,8 @@
 //!   [`Fixed`], [`Constant`], [`Preceded`] when its inner codec is, a tuple of
 //!   self-delimiting codecs, `SerdeMsgpack` and the roaring codecs.
 //! - *Final* codecs decode everything till the end: [`Str`], [`Bytes`], [`Text`], [`Unit`],
-//!   [`Optional`], [`LazyDecode`], [`DecodeIgnore`], and most codecs representing structs.
+//!   [`Optional`], [`LazyDecode`], [`DecodeIgnore`], and most codecs that don't have a
+//!   constant size and don't encode their size either.
 //!
 //! Every element of a tuple of codecs except the last one must be
 //! self-delimiting: using a final codec anywhere else is a compile error. To
@@ -154,6 +155,8 @@ mod ordered;
 pub use ordered::*;
 mod pattern;
 pub use pattern::*;
+mod repeated;
+pub use repeated::*;
 mod str;
 pub use str::*;
 mod terminated;

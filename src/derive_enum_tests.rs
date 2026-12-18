@@ -10,13 +10,13 @@ use arbitrary::Arbitrary;
 use byteorder::BigEndian;
 use byteview::StrView;
 
-use crate::codec::{
-    check_order_preserving, check_round_trip, check_self_delimiting, Bovin, BovinDecodeError,
-    Decode, DecodingVec, Encode, EnumError2, EnumError3, EnumError4, OrderedI32, OrderedU32,
-    SelfDelimiting, SizedCodec, Str, Terminated, Text, TextDecodeError, TupleError2,
-    UnknownTagError, U16, U8,
-};
 use crate::Fiole;
+use crate::codec::{
+    Bovin, BovinDecodeError, Decode, DecodingVec, Encode, EnumError2, EnumError3, EnumError4,
+    OrderedI32, OrderedU32, SelfDelimiting, SizedCodec, Str, Terminated, Text, TextDecodeError,
+    TupleError2, U8, U16, UnknownTagError, check_order_preserving, check_round_trip,
+    check_self_delimiting,
+};
 
 /// The bytes of `item` as `C` writes them.
 fn encoded<C: Encode<Error: Debug>>(item: &C::Item) -> Vec<u8> {
