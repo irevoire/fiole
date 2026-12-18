@@ -594,3 +594,41 @@ fn variants_can_be_called_like_the_types_of_the_codecs() {
     assert_eq!(encoded::<Outcome>(&Outcome::Error), [1]);
     assert_eq!(decoded::<Outcome>(&[1]), Outcome::Error);
 }
+
+/// A variant that can't be made, nor read. Its field are `!`, which is
+/// equivalent to `Infallible` since Rust 1.100.
+#[derive(Debug, Fiole)]
+#[repr(u8)]
+enum Sealed {
+    Open = 0,
+    Closed(#[fiole(codec = Infallible)] Infallible) = 1,
+    Locked(
+        #[fiole(codec = U8)] u8,
+        #[fiole(codec = Infallible)] Infallible,
+    ) = 2,
+}
+
+#[test]
+fn a_variant_with_a_never_field_cant_be_read() {
+    assert_eq!(encoded::<Sealed>(&Sealed::Open), [0]);
+    assert!(matches!(decoded::<Sealed>(&[0]), Sealed::Open));
+    let error = Sealed::decode(&mut DecodingVec::new(b"\x01")).unwrap_err();
+    insta::assert_snapshot!(error, @"nothing can be decoded as `!`, it has no value");
+    let error = Sealed::decode(&mut DecodingVec::new(b"\x02\x07")).unwrap_err();
+    insta::assert_snapshot!(error, @"nothing can be decoded as `!`, it has no value");
+}
+
+/// A struct that can't be made, nor read.
+#[derive(Debug, Fiole)]
+struct Never {
+    #[fiole(codec = U8)]
+    _id: u8,
+    #[fiole(codec = Infallible)]
+    _never: Infallible,
+}
+
+#[test]
+fn a_struct_with_a_never_field_cant_be_read() {
+    let error = Never::decode(&mut DecodingVec::new(b"\x07")).unwrap_err();
+    insta::assert_snapshot!(error, @"nothing can be decoded as `!`, it has no value");
+}

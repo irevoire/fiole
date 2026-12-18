@@ -547,6 +547,10 @@ fn decode(
         type Item = Self;
         type Error = #error_ty;
 
+        // A field written with a codec of `!` (or `Infallible` before Rust
+        // 1.100) decodes a value that can't exist: what follows is unreachable,
+        // and clippy sees it as a diverging argument of `from_item`.
+        #[allow(unreachable_code, clippy::diverging_sub_expression)]
         fn decode(
             bytes: &mut ::fiole::codec::DecodingVec,
         ) -> ::core::result::Result<
