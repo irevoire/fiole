@@ -117,8 +117,8 @@ impl<E: StdError + 'static> StdError for RepeatedError<E> {
 mod test {
     use crate::byteorder::BigEndian;
     use crate::codec::{
-        check_round_trip, Constant, Decode, DecodingVec, Encode, OrderedU32, Pattern, Repeated,
-        RepeatedError, SizedCodec, Str, Terminated, U16, U8,
+        Constant, Decode, DecodingVec, Encode, OrderedU32, Pattern, Repeated, RepeatedError,
+        SizedCodec, Str, Terminated, U8, U16, check_round_trip,
     };
 
     #[test]
@@ -171,9 +171,11 @@ mod test {
         // Written on zero bytes: read back empty.
         let bytes = Nothings::encode_alloc(&[(), ()]).unwrap().finish();
         assert_eq!(bytes, b"");
-        assert!(Nothings::decode(&mut DecodingVec::new(bytes))
-            .unwrap()
-            .is_empty());
+        assert!(
+            Nothings::decode(&mut DecodingVec::new(bytes))
+                .unwrap()
+                .is_empty()
+        );
         // And it doesn't read the same item forever when bytes are left.
         let error = Nothings::decode(&mut DecodingVec::new(b"junk")).unwrap_err();
         insta::assert_snapshot!(error, @"the item at index 0 was decoded without reading any byte, but bytes are left");
