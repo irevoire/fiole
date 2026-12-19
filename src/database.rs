@@ -1,7 +1,7 @@
 use std::{fmt, marker::PhantomData, path::Path};
 
 use byteview::StrView;
-use fjall::{KeyspaceCreateOptions, OptimisticTxDatabase, PersistMode, Slice};
+use fjall::{DatabaseStats, DurabilityLevel, KeyspaceCreateOptions, OptimisticTxDatabase, Slice};
 
 use crate::{Keyspace, Root, Rtxn, Wtxn};
 
@@ -70,11 +70,11 @@ impl Database {
         Rtxn::new(self.inner.read_tx())
     }
 
-    /// Flushes the active journal. The durability depends on the PersistMode used.
+    /// Flushes the active write-ahead log. The durability depends on the [`DurabilityLevel`] used.
     ///
     /// Persisting only affects durability, NOT consistency! Even without flushing data is crash-safe.
     #[inline]
-    pub fn persist(&self, mode: PersistMode) -> Result<(), fjall::Error> {
+    pub fn persist(&self, mode: DurabilityLevel) -> Result<(), fjall::Error> {
         self.inner.persist(mode)
     }
 
@@ -150,22 +150,23 @@ impl Database {
         self.inner.keyspace_exists(name)
     }
 
-    /// Returns the current write buffer size (active + sealed memtables).
+    /// Returns runtime statistics and the disk usage of the database.
+    ///
+    /// See [`fjall::DatabaseStats`] for everything it measures.
+    ///
+    /// ```
+    /// # use fiole::{Database, KeyspaceCreateOptions, codec::Str};
+    /// #
+    /// # let folder = tempfile::tempdir().unwrap();
+    /// let db = Database::builder(folder.path()).unwrap();
+    /// let stats = db.stats();
+    /// println!("{} bytes in memtables", stats.write_buffer_size());
+    /// println!("{} write-ahead log fragments", stats.wal_count());
+    /// println!("{} bytes on disk", stats.disk_space().unwrap());
+    /// ```
     #[inline]
-    pub fn write_buffer_size(&self) -> u64 {
-        self.inner.write_buffer_size()
-    }
-
-    /// Returns the number of journal fragments on disk.
-    #[inline]
-    pub fn journal_count(&self) -> usize {
-        self.inner.journal_count()
-    }
-
-    /// Returns the disk space usage of the entire database.
-    #[inline]
-    pub fn disk_space(&self) -> Result<u64, fjall::Error> {
-        self.inner.disk_space()
+    pub fn stats(&self) -> DatabaseStats<'_> {
+        self.inner.stats()
     }
 }
 

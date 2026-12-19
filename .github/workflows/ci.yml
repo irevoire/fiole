@@ -21,6 +21,8 @@ jobs:
       - run: cargo test --verbose --workspace --all-targets --all-features
       # `--all-targets` doesn't run the doctests
       - run: cargo test --verbose --workspace --doc --all-features
+      # Some tests are too slow in debug, they only run in release
+      - run: cargo test --verbose --release -p fiole --lib --all-features
   nightly:
     name: Test on nightly
     runs-on: ubuntu-latest
@@ -89,10 +91,10 @@ jobs:
     runs-on: ubuntu-latest
     env:
       # The `rust-version` of `Cargo.toml`, quoted for YAML not to read `1.9`
-      RUSTUP_TOOLCHAIN: "1.97"
+      RUSTUP_TOOLCHAIN: "1.98"
     steps:
       - uses: actions/checkout@v4
-      - run: rustup toolchain install 1.97
+      - run: rustup toolchain install 1.98
       # Without the compile errors of the derive, worded for the version of `rust-toolchain.toml`
       - run: cargo test --workspace --all-targets --all-features --exclude fiole-derive
       - run: cargo test --workspace --doc --all-features

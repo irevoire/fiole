@@ -5,7 +5,7 @@ members = ["fiole-derive", "examples/todo", "examples/bookmarks"]
 [workspace.package]
 version = "0.3.0"
 edition = "2024"
-rust-version = "1.97"
+rust-version = "1.98"
 documentation = "https://docs.rs/fiole"
 repository = "https://github.com/irevoire/fiole"
 authors = ["Tamo <irevoire@hotmail.fr>"]
@@ -45,7 +45,7 @@ fiole-derive = { workspace = true, optional = true }
 facet-json = { version = "0.46", optional = true }
 facet-postcard = { version = "0.46", optional = true }
 facet-msgpack = { version = "0.46", optional = true }
-fjall = "3.1.12"
+fjall = { git = "https://github.com/fjall-rs/fjall", branch = "v4" }
 flatbuffers = { version = "25.12.19", optional = true }
 jiff = { version = "1", default-features = false, features = ["std"], optional = true }
 postcard = { version = "1", features = ["alloc", "use-std"], optional = true }

@@ -28,7 +28,7 @@ pub(crate) mod txn;
 
 pub use database::Database;
 pub use error::Error;
-pub use fjall::{Conflict, KeyspaceCreateOptions, PersistMode};
+pub use fjall::{Conflict, DurabilityLevel, KeyspaceCreateOptions};
 pub use key_range::KeyRange;
 pub use keyspace::{Keyspace, Prefixed, Root};
 pub use part::{Part, Parts, SplitInParts};

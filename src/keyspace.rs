@@ -624,6 +624,12 @@ impl<Parent: SplitInParts, Kind> Keyspace<Parent, Parts, Kind> {
 
 impl<Key: Encode, Value, Kind> Keyspace<Key, Value, Kind> {
     /// Encodes `key` after the prefix.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the prefix followed by the encoded key is longer than
+    /// 65535 bytes. fjall only checks it when writing, this makes every method
+    /// taking a key panic, reads included.
     #[inline]
     fn encode_key(&self, key: &Key::Item) -> Result<Vec<u8>, Key::Error> {
         let headroom = if self.prefix.is_empty() {
@@ -632,7 +638,12 @@ impl<Key: Encode, Value, Kind> Keyspace<Key, Value, Kind> {
             KEY_HEADROOM
         };
         let vec = EncodingVec::with_prefix(&self.prefix, headroom);
-        Ok(Key::encode(vec, key)?.finish())
+        let key = Key::encode(vec, key)?.finish();
+        assert!(
+            u16::try_from(key.len()).is_ok(),
+            "keys can be 65535 bytes in length",
+        );
+        Ok(key)
     }
 }
 
@@ -881,7 +892,7 @@ impl<Key: Encode, Value, Kind> Keyspace<Key, Value, Kind> {
 impl<Key: Encode, Value: Encode, Kind> Keyspace<Key, Value, Kind> {
     /// Inserts a key-value pair into the keyspace.
     ///
-    /// Keys may be up to 65535 bytes long, prefix included, values up to 2^32 bytes.
+    /// Keys may be up to 65535 bytes long, prefix included, values up to 512 MiB.
     /// Shorter keys and values result in better performance.
     ///
     /// If the key already exists, the item will be overwritten.
@@ -903,7 +914,8 @@ impl<Key: Encode, Value: Encode, Kind> Keyspace<Key, Value, Kind> {
     /// # Panics
     ///
     /// Panics if the prefix followed by the encoded key is longer than
-    /// 65535 bytes, the maximum key size of fjall.
+    /// 65535 bytes, the maximum key size of fjall, or if the encoded value is
+    /// longer than 512 MiB, the maximum value size of fjall.
     #[inline]
     pub fn insert(
         &self,
@@ -913,6 +925,11 @@ impl<Key: Encode, Value: Encode, Kind> Keyspace<Key, Value, Kind> {
     ) -> Result<(), Error<Key::Error, Value::Error>> {
         let key = self.encode_key(key).map_err(Error::Key)?;
         let value = Value::encode_alloc(value).map_err(Error::Value)?.finish();
+        // fjall checks it only when committing, far from the faulty insert
+        assert!(
+            value.len() <= MAX_VALUE_LEN,
+            "Values can be up to 512 MiB long"
+        );
         wtxn.write_inner().insert(&self.inner, key, value);
         Ok(())
     }
@@ -922,6 +939,10 @@ impl<Key: Encode, Value: Encode, Kind> Keyspace<Key, Value, Kind> {
 /// to that size don't need to grow the buffer: they cost as many allocations
 /// with a prefix as without.
 const KEY_HEADROOM: usize = 64;
+
+/// The maximum size of a value in fjall, `fjall::batch::item::MAX_VALUE_LEN`,
+/// which fjall doesn't export.
+const MAX_VALUE_LEN: usize = 512 * 1024 * 1024;
 
 /// Returns the smallest key greater than every key starting with `prefix`,
 /// or `None` if there isn't any (`prefix` is empty or only made of `0xFF`).
@@ -936,7 +957,7 @@ fn successor(prefix: &[u8]) -> Option<Vec<u8>> {
 mod test {
     use byteorder::BigEndian;
 
-    use super::successor;
+    use super::{MAX_VALUE_LEN, successor};
     use crate::{
         Database, Keyspace, KeyspaceCreateOptions, Part, Parts, Root, SplitInParts,
         codec::{Bytes, Str, Terminated, U8, U32, Unit},
@@ -1494,6 +1515,41 @@ mod test {
         too_long_remove: |db, ks| ks.remove(&mut db.write_tx().unwrap(), &1);
         too_long_range: |db, ks| ks.range(&db.read_tx(), &(1..)).map(Iterator::count);
         too_long_prefix: |db, ks| ks.prefix(&db.read_tx(), &1).map(Iterator::count);
+    }
+
+    fn bytes_keyspace() -> (tempfile::TempDir, Database, Keyspace<U8, Bytes, Root>) {
+        let dir = tempfile::tempdir().unwrap();
+        let db = Database::builder(dir.path()).unwrap();
+        let ks = db
+            .keyspace::<U8, Bytes>("bytes", KeyspaceCreateOptions::default)
+            .unwrap();
+        (dir, db, ks)
+    }
+
+    #[test]
+    #[cfg_attr(
+        debug_assertions,
+        ignore = "takes seconds in debug, run with `cargo test --release`"
+    )]
+    fn values_of_the_maximum_size_are_committed() {
+        let (_dir, db, ks) = bytes_keyspace();
+        let mut wtxn = db.write_tx().unwrap();
+        ks.insert(&mut wtxn, &1, &vec![0; MAX_VALUE_LEN]).unwrap();
+        // fjall would panic here if its limit was lower than fiole's
+        wtxn.commit().unwrap().unwrap();
+        assert_eq!(
+            ks.size_of(&db.read_tx(), &1).unwrap(),
+            Some(MAX_VALUE_LEN as u32)
+        );
+    }
+
+    #[test]
+    #[should_panic(expected = "Values can be up to 512 MiB long")]
+    fn too_large_values_panic_when_inserted() {
+        let (_dir, db, ks) = bytes_keyspace();
+        let mut wtxn = db.write_tx().unwrap();
+        // without committing: the panic must come from the insert itself
+        let _ = ks.insert(&mut wtxn, &1, &vec![0; MAX_VALUE_LEN + 1]);
     }
 
     /// The fewest allocations made by `f` over a few runs: fjall sometimes

@@ -1,6 +1,8 @@
 use std::ops::{Deref, RangeBounds};
 
-use fjall::{Conflict, Guard, Iter, Keyspace, OptimisticWriteTx, PersistMode, Snapshot, UserValue};
+use fjall::{
+    Conflict, DurabilityLevel, Guard, Iter, Keyspace, OptimisticWriteTx, Snapshot, UserValue,
+};
 
 /// A read and write transaction.
 ///
@@ -39,31 +41,10 @@ impl Wtxn {
         }
     }
 
-    /// Sets how the transaction is persisted to disk when it's committed.
-    ///
-    /// With `None`, the default, committing doesn't wait for the data to be
-    /// flushed: it's persisted later, and the last commits can be lost in a
-    /// crash. With `Some(mode)`, committing flushes the journal with the given
-    /// [`PersistMode`], which is slower but durable.
-    ///
-    /// ```
-    /// # use fiole::{Database, KeyspaceCreateOptions, codec::Str};
-    /// use fiole::PersistMode;
-    /// #
-    /// # let folder = tempfile::tempdir().unwrap();
-    /// # let db = Database::builder(folder.path()).unwrap();
-    /// # let ks = db.keyspace::<Str, Str>("hello", KeyspaceCreateOptions::default).unwrap();
-    ///
-    /// let mut wtxn = db.write_tx().unwrap().durability(Some(PersistMode::SyncAll));
-    /// ks.insert(&mut wtxn, "important", "data").unwrap();
-    /// wtxn.commit().unwrap().unwrap();
-    /// ```
-    #[inline]
-    pub fn durability(self, mode: Option<PersistMode>) -> Wtxn {
-        Wtxn::new(self.into_write_inner().durability(mode))
-    }
-
     /// Commits the transaction, making its writes visible to the next transactions.
+    ///
+    /// It's persisted with fjall's default [`DurabilityLevel`], see
+    /// [`Wtxn::commit_with_durability`] to select your durability.
     ///
     /// There are two layers of errors:
     /// - The outer `Err(fjall::Error)` means fjall couldn't write the
@@ -92,7 +73,36 @@ impl Wtxn {
     /// ```
     #[inline]
     pub fn commit(self) -> Result<Result<(), Conflict>, fjall::Error> {
-        self.into_write_inner().commit()
+        self.commit_with_durability(DurabilityLevel::default())
+    }
+
+    /// Commits the transaction like [`Wtxn::commit`], persisting it to disk
+    /// with the given [`DurabilityLevel`].
+    ///
+    /// The default, [`DurabilityLevel::Buffer`], should survive a crash but can
+    /// lose your commit in a power loss. In any case, the database
+    /// should *not* end up being corrupted. The
+    /// stronger levels, such as [`DurabilityLevel::SyncAll`], make committing
+    /// slower but durable.
+    ///
+    /// ```
+    /// # use fiole::{Database, KeyspaceCreateOptions, codec::Str};
+    /// use fiole::DurabilityLevel;
+    /// #
+    /// # let folder = tempfile::tempdir().unwrap();
+    /// # let db = Database::builder(folder.path()).unwrap();
+    /// # let ks = db.keyspace::<Str, Str>("hello", KeyspaceCreateOptions::default).unwrap();
+    ///
+    /// let mut wtxn = db.write_tx().unwrap();
+    /// ks.insert(&mut wtxn, "important", "data").unwrap();
+    /// wtxn.commit_with_durability(DurabilityLevel::SyncAll).unwrap().unwrap();
+    /// ```
+    #[inline]
+    pub fn commit_with_durability(
+        self,
+        mode: DurabilityLevel,
+    ) -> Result<Result<(), Conflict>, fjall::Error> {
+        self.into_write_inner().commit(mode)
     }
 
     /// Discards all the writes of the transaction.
