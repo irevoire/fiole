@@ -1,0 +1,11 @@
+[package]
+name = "fjall-wal-poison"
+description = "Reproducer: a transaction over 1 GiB poisons a fjall database"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+fiole = { path = "../.." }
+rand = "0.10.5"
+tempfile = "3.27.0"

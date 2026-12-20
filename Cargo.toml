@@ -1,5 +1,5 @@
 [workspace]
-members = ["fiole-derive", "examples/todo", "examples/bookmarks"]
+members = ["fiole-derive", "examples/todo", "examples/bookmarks", "examples/fjall-wal-poison"]
 
 # Shared by every crate of the repository, released together
 [workspace.package]
