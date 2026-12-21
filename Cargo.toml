@@ -46,7 +46,7 @@ facet-json = { version = "0.46", optional = true }
 facet-postcard = { version = "0.46", optional = true }
 facet-msgpack = { version = "0.46", optional = true }
 fjall = "3.1.12"
-flatbuffers = { version = "25.12.19", optional = true }
+flatbuffers = { version = "26.12.11", optional = true }
 jiff = { version = "1", default-features = false, features = ["std"], optional = true }
 postcard = { version = "1", features = ["alloc", "use-std"], optional = true }
 rmp-serde = { version = "1", optional = true }
